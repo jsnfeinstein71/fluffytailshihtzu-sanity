@@ -1,10 +1,12 @@
-export type StaffPaymentRecord={stripeAccountId?:string;paymentStatus:string;amountPaid:number;paymentType?:string;createdAt?:string;webhookVerifiedAt?:string;testOnly?:boolean;workspace?:string;stripePaymentIntentId?:string;stripeCheckoutSessionId?:string;stripeInvoiceId?:string}
+export type StaffPaymentRecord={staffFamilyId?:string;paymentSource?:'external';externalProvider?:'venmo';externalPaidAt?:string;externalVerifiedAt?:string;processingFeeCents?:number;fundsStatus?:'held'|'unverified';stripeAccountId?:string;paymentStatus:string;amountPaid:number;paymentType?:string;createdAt?:string;webhookVerifiedAt?:string;testOnly?:boolean;workspace?:string;stripePaymentIntentId?:string;stripeCheckoutSessionId?:string;stripeInvoiceId?:string}
 export function paymentRecordLabel(record:StaffPaymentRecord){
+ if(record.paymentSource==='external')return record.externalProvider==='venmo'?'Venmo deposit recorded':'External payment recorded'
  const test=record.testOnly===true||record.workspace==='review-v1'
  const live=record.testOnly===false||record.workspace==='live-v1'
  return test?'Test payment confirmed':live&&record.webhookVerifiedAt?'Live payment confirmed':'Payment recorded'
 }
 export function stripeTransactionLink(record:StaffPaymentRecord){
+ if(record.paymentSource==='external')return null
  const test=record.testOnly===true||record.workspace==='review-v1'
  const live=record.testOnly===false||record.workspace==='live-v1'
  if(!test&&!live||test&&live)return null

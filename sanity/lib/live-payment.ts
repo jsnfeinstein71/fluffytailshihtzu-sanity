@@ -10,7 +10,7 @@ import {privateRecordId} from './private-records'
 import {workspaceId} from './workspace'
 
 type Puppy={_id:string;_rev:string;status:string;name:string;slug:{current:string};litter:{_ref:string};paymentTestScenario?:string;isVisible?:boolean}
-export type LivePaymentRecord={stripeAccountId?:string;_id:string;_type:'paymentRecord';stripeCheckoutSessionId:string;staffFamilyId?:string;staffPaymentRequestId?:string;puppyId:string;puppySlug:string;paymentStatus:string;paymentType:string;amountPaid:number;quotedTotalCents?:number;quotedDepositCents?:number;totalPaidCents?:number;customerName?:string;customerEmail?:string;customerPhone?:string;webhookVerifiedAt?:string;stripeEventId?:string;paymentConfirmationVersion?:number;testOnly?:boolean;workspace?:string}
+export type LivePaymentRecord={stripeAccountId?:string;_id:string;_type:'paymentRecord';stripeCheckoutSessionId?:string;staffFamilyId?:string;staffPaymentRequestId?:string;puppyId:string;puppySlug:string;paymentStatus:string;paymentType:string;amountPaid:number;quotedTotalCents?:number;quotedDepositCents?:number;totalPaidCents?:number;customerName?:string;customerEmail?:string;customerPhone?:string;webhookVerifiedAt?:string;stripeEventId?:string;paymentConfirmationVersion?:number;testOnly?:boolean;workspace?:string}
 const liveSession=/^cs_live_[A-Za-z0-9]+$/
 const publicToken=/^[a-f0-9]{48}$/
 export const liveLedgerId=(sessionId:string)=>privateRecordId('paymentCheckout',sessionId)
@@ -18,6 +18,7 @@ export const liveConfirmationId=(sessionId:string)=>privateRecordId('staffOutgoi
 export function livePaymentUrl(request:PaymentRequest){
  const origin=requireLivePaymentConfiguration()
  requireCurrentStripeAccount(request)
+ if(!request.externalPaymentId&&!liveSession.test(request.checkoutSessionId||''))throw new Error('Prepare this payment link before opening, copying or sending it.')
  if(request.publicToken&&publicToken.test(request.publicToken))return `${origin}/pay/${request.publicToken}`
  if(request.checkoutUrl){try{const url=new URL(request.checkoutUrl);if(url.origin===origin&&/^\/pay\/[a-f0-9]{48}$/.test(url.pathname)&&!url.search&&!url.hash&&!url.username&&!url.password)return url.href}catch{/* An old direct Stripe link uses its already-issued session capability below. */}}
  if(request.checkoutSessionId&&liveSession.test(request.checkoutSessionId))return `${origin}/pay/${request.checkoutSessionId}`

@@ -9,6 +9,8 @@ const email=await import('../app/inbox/workspace/api/email/route.ts'),webhook=aw
 const customer=await import('../app/api/payment/[token]/route.ts'),checkout=await import('../app/api/payment/[token]/checkout/route.ts'),Customer=(await import('../app/pay/CustomerTestPayment.tsx')).default
 const {workspaceId}=await import('../sanity/lib/workspace.ts'),{sendEmailDraft}=await import('../app/inbox/workspace/send-draft.ts')
 const {liveConfirmationId}=await import('../sanity/lib/live-payment.ts'),{liveConfirmationSnapshot}=await import('../sanity/lib/live-payment-confirmation.ts')
+const {recordExternalDeposit}=await import('../sanity/lib/external-payment.ts')
+const {listWorkspaceFamilies}=await import('../sanity/lib/workspace.ts')
 const origin='https://www.fluffytailshihtzu.com',familyId='inquiry-'+'b'.repeat(64),auth='Basic '+Buffer.from('staff:offline-password').toString('base64'),secret='whsec_live_fixture_only'
 let store,sessions,sent,outcome,reads,sequence
 function request(path,body){return new Request(origin+path,{method:body?'POST':'GET',headers:{authorization:auth,origin,'content-type':'application/json'},body:body?JSON.stringify(body):undefined})}
@@ -182,4 +184,78 @@ test('new merchant checkout and public page work with only staged credentials, w
  const deposit=await create('deposit'),data=await ok(await receipt(deposit.publicToken))
  assert.equal(data.state,'ready');assert.equal(deposit.stripeAccountId,merchant);assert.equal(sent.length,0)
  await ok(await signed(deposit));assert.equal((await ok(await receipt(deposit.publicToken))).paidCents,40000)
+})
+
+test('the real admin origin prepares the same saved request and exposes a link only after checkout exists',async()=>{
+ const prepared=await ok(await action({type:'payment',familyId,puppyId:'puppy',kind:'deposit',requestId:'00000000-0000-4000-8000-000000000911'}))
+ const original=prepared.paymentRequests.find(r=>r._id===prepared.preparedPaymentId)
+ assert.ok(original.publicToken);assert.equal(original.checkoutSessionId,undefined);assert.equal(original.checkoutUrl,undefined)
+ assert.equal((await receipt(original.publicToken)).status,404)
+ const prepare=host=>email.POST(new Request(host+'/inbox/workspace/api/email',{method:'POST',headers:{authorization:auth,origin:host,'content-type':'application/json'},body:JSON.stringify({type:'checkout',familyId,paymentRequestId:original._id})}))
+ const ready=await ok(await prepare('https://admin.fluffytailshihtzu.com')),payment=ready.paymentRequests.find(r=>r._id===original._id)
+ assert.equal(payment.publicToken,original.publicToken);assert.equal(payment.checkoutUrl,origin+'/pay/'+original.publicToken);assert.equal(sessions.size,1)
+ assert.match(sessions.get(payment.checkoutSessionId).success_url,/^https:\/\/www\.fluffytailshihtzu\.com\/pay\//)
+ assert.equal((await ok(await receipt(payment.publicToken))).state,'ready')
+ await ok(await prepare('https://admin.fluffytailshihtzu.com'));assert.equal(sessions.size,1);assert.equal(sent.length,0)
+ assert.notEqual((await prepare('https://another.example')).status,200)
+})
+
+test('preparation failure keeps the same request and hides its premature URL until a successful retry',async()=>{
+ const prepared=await ok(await action({type:'payment',familyId,puppyId:'puppy',kind:'deposit',requestId:'00000000-0000-4000-8000-000000000912'}))
+ const original=prepared.paymentRequests.find(r=>r._id===prepared.preparedPaymentId),create=globalThis.fixtureStripe.checkout.sessions.create
+ globalThis.fixtureStripe.checkout.sessions.create=async()=>{throw Object.assign(new Error('Provider secret details must not leak'),{type:'StripeConnectionError'})}
+ assert.notEqual((await action({type:'checkout',familyId,paymentRequestId:original._id})).status,200)
+ let data=await ok(await email.GET(request('/inbox/workspace/api/email'))),payment=data.paymentRequests.find(r=>r._id===original._id)
+ assert.match(payment.checkoutPreparationError,/could not be prepared/);assert.doesNotMatch(payment.checkoutPreparationError,/secret/);assert.equal(payment.checkoutUrl,undefined)
+ globalThis.fixtureStripe.checkout.sessions.create=create
+ data=await ok(await action({type:'checkout',familyId,paymentRequestId:original._id}));payment=data.paymentRequests.find(r=>r._id===original._id)
+ assert.equal(payment.checkoutPreparationError,'');assert.equal(payment.publicToken,original.publicToken);assert.equal(sessions.size,1)
+ assert.equal([...store.documents.values()].filter(r=>r._type==='staffPaymentRequest').length,1)
+})
+
+const externalInput=(payment,overrides={})=>({familyId,puppyId:'puppy',paymentRequestId:payment._id,reference:'fictional-venmo-receipt-001',amountCents:40000,paidAt:'2026-11-01',evidence:'Fictional receipt: gross $400, fee $7.70, held by provider.',feeCents:770,fundsStatus:'held',...overrides})
+
+test('external Venmo deposit credits gross once, preserves drafts and inventory, and closes the unusable original link',async()=>{
+ const prepared=await ok(await action({type:'payment',familyId,puppyId:'puppy',kind:'deposit',requestId:'00000000-0000-4000-8000-000000000913'})),payment=prepared.paymentRequests.find(r=>r._id===prepared.preparedPaymentId)
+ store.documents.get('puppy').status='reserved';const puppyBefore=structuredClone(store.documents.get('puppy'))
+ store.documents.get(workspaceId(familyId)).drafts.Email='Keep this personal note.'
+ const input=externalInput(payment),result=await recordExternalDeposit(input,'jason'),ledger=store.documents.get(result.id)
+ assert.equal(ledger.amountPaid,400);assert.equal(ledger.processingFeeCents,770);assert.equal(ledger.fundsStatus,'held');assert.equal(ledger.externalPaidAt,'2026-11-01')
+ assert.equal(ledger.paymentSource,'external');assert.equal(ledger.externalProvider,'venmo');assert.equal(ledger.stripeAccountId,undefined);assert.equal(ledger.stripeCheckoutSessionId,undefined);assert.equal(ledger.webhookVerifiedAt,undefined)
+ const after=JSON.stringify([...store.documents.values()]);assert.equal((await recordExternalDeposit(input,'jason')).duplicate,true);assert.equal(JSON.stringify([...store.documents.values()]),after)
+ assert.deepEqual(store.documents.get('puppy'),puppyBefore);assert.equal(store.documents.get(workspaceId(familyId)).drafts.Email,'Keep this personal note.')
+ const family=(await listWorkspaceFamilies())[0];assert.equal(family.profile.records[0].amountPaid,400);assert.equal(family.profile.records[0].fundsStatus,'held');assert.equal(family.profile.agreedTotalCents,160000)
+ const view=await ok(await receipt(payment.publicToken));assert.equal(view.paidCents,40000);assert.equal(view.remainingCents,120000);assert.equal(view.checkoutUrl,null);assert.equal(view.externalPayment.provider,'Venmo');assert.equal(view.state,'unavailable');assert.equal(view.confirmation,'not-scheduled');assert.equal(view.reserved,true)
+ assert.doesNotMatch(JSON.stringify(view),/fixture@example|staffFamily|externalEvidence|processingFee|fundsStatus|fictional-venmo-receipt/)
+ assert.notEqual((await checkout.GET(new Request(origin+'/checkout'),{params:Promise.resolve({token:payment.publicToken})})).headers.get('location'),'https://checkout.stripe.com')
+ assert.notEqual((await action({type:'checkout',familyId,paymentRequestId:payment._id})).status,200)
+ assert.notEqual((await action({type:'payment',familyId,puppyId:'puppy',kind:'deposit',requestId:'00000000-0000-4000-8000-000000000914'})).status,200)
+ await assert.rejects(()=>sendRequest(payment),/deposit was recorded separately/);assert.equal(sent.length,0)
+ const balance=await create('balance',915);assert.equal(balance.amountCents,120000);assert.equal(balance.paidCents,40000)
+ await ok(await signed(balance));await ok(await signed(balance))
+ const completed=await ok(await receipt(balance.publicToken));assert.equal(completed.paidCents,160000);assert.equal(completed.remainingCents,0);assert.equal(completed.state,'confirmed')
+ assert.equal([...store.documents.values()].filter(r=>r._type==='paymentRecord').length,2);assert.equal(sent.length,1)
+ assert.equal(store.documents.get(result.id).amountPaid,400);assert.equal(store.documents.get(result.id).processingFeeCents,770);assert.deepEqual(store.documents.get('puppy'),puppyBefore)
+})
+
+test('external receipt conflicts, insufficient evidence and concurrent changes cannot double-credit or replace history',async()=>{
+ const prepared=await ok(await action({type:'payment',familyId,puppyId:'puppy',kind:'deposit',requestId:'00000000-0000-4000-8000-000000000916'})),payment=prepared.paymentRequests.find(r=>r._id===prepared.preparedPaymentId)
+ for(const changes of [{evidence:''},{amountCents:0},{paidAt:'2099-01-01'},{paidAt:'2026-02-30'},{feeCents:50000}])await assert.rejects(()=>recordExternalDeposit(externalInput(payment,changes),'jason'))
+ await assert.rejects(()=>recordExternalDeposit(externalInput(payment),'other'))
+ store.beforeNextPatch(docs=>{docs.get(workspaceId(familyId))._rev='concurrent-revision'})
+ await assert.rejects(()=>recordExternalDeposit(externalInput(payment),'jason'),/Revision conflict/)
+ assert.equal([...store.documents.values()].filter(r=>r._type==='paymentRecord').length,0)
+ await recordExternalDeposit(externalInput(payment),'jason')
+ await assert.rejects(()=>recordExternalDeposit(externalInput(payment,{amountCents:41000}),'jason'),/different details/)
+ await assert.rejects(()=>recordExternalDeposit(externalInput(payment,{reference:'another-reference'}),'jason'),/reconciliation|recorded payment/)
+ assert.equal([...store.documents.values()].filter(r=>r._type==='paymentRecord').length,1)
+ assert.equal(sent.length,0)
+})
+
+test('late Stripe success after external deposit is held for reconciliation, not double-credited or auto-confirmed',async()=>{
+ const payment=await create('deposit'),input=externalInput(payment)
+ await recordExternalDeposit(input,'jason')
+ assert.equal((await signed(payment)).status,500)
+ assert.equal([...store.documents.values()].filter(r=>r._type==='paymentRecord').length,1);assert.equal(sent.length,0)
+ assert.equal((await ok(await receipt(payment.publicToken))).paidCents,40000)
 })
