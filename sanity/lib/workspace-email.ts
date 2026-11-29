@@ -135,6 +135,7 @@ async function checkedPayment(id:string,family:SavedFamily,requireCurrent=true){
   if(!request||request._type!=='staffPaymentRequest'||request.workspace!==workspaceNamespace()||request.familyId!==family.familyKey||request._id!==workspacePaymentId(request.requestId)||request.testOnly===liveWorkspaceEnabled())throw new EmailWorkflowError('That payment request does not belong to this family.',409)
   if(requireCurrent&&retiredStripeRequest(request))throw new EmailWorkflowError('This request belongs to the previous payment account. Its history is kept; prepare a replacement only after reviewing it.',409)
   if(!requireCurrent)return request
+  if(request.externalPaymentId||request.closedAt)throw new EmailWorkflowError('This request is closed because its deposit was recorded separately. Do not collect the deposit again. Your draft is kept.',409)
   if(request.litterReservationId){const current=await customerLitterPayment(request);if(current.state!=='ready')throw new EmailWorkflowError('This litter deposit request is no longer payable. Refresh its reservation before sending.',409);return request}
   if(!Number.isFinite(Date.parse(request.expiresAt))||Date.parse(request.expiresAt)<=Date.now())throw new EmailWorkflowError('This payment request has expired. Prepare a fresh request before reviewing the email.',409)
   const current=await quote(family,request.puppyId,request.kind)
@@ -144,6 +145,8 @@ async function checkedPayment(id:string,family:SavedFamily,requireCurrent=true){
 async function checkedMessagePayment(value:EmailValue,family:SavedFamily){
  if(!value.paymentRequestId)return null
  const p=await checkedPayment(value.paymentRequestId,family,false),confirmation=value.paymentLinkPurpose==='confirmation'
+ if(p.externalPaymentId||p.closedAt)throw new EmailWorkflowError('This deposit was recorded separately. Remove the old payment request before sending; your personal message and files are kept.',409)
+ if((liveWorkspaceEnabled()||paymentTestWorkspaceEnabled())&&!p.checkoutSessionId)throw new EmailWorkflowError('Prepare this payment link before sending it. Your existing request and draft are kept.',409)
  if(retiredStripeRequest(p))throw new EmailWorkflowError('This request belongs to the previous payment account. Remove it before sending. Your personal message and files are kept.',409)
  const receipt=p.checkoutSessionId&&(liveWorkspaceEnabled()||paymentTestWorkspaceEnabled())?(p.litterReservationId?await customerLitterPayment(p):liveWorkspaceEnabled()?await customerLivePayment(p.publicToken||p.checkoutSessionId):p.publicToken?await customerTestPayment(p.publicToken):null):null
  const paid=!!p.webhookVerifiedAt||receipt?.state==='confirmed'
@@ -175,7 +178,7 @@ export async function loadMailbox():Promise<MailData>{
    const paid=!!p.webhookVerifiedAt||!!ledger,family=saved.find(f=>f.familyKey===p.familyId),verifiedPaidCents=p.litterReservationId?p.amountCents:(family?.profile.records||[]).reduce((sum,r)=>sum+Math.round(r.amountPaid*100),0)
    let result:PaymentRequest={...p,verifiedPaid:paid,...(paid?{verifiedPaidCents,verifiedReserved:p.litterReservationId?false:inventory.find(i=>i.id===p.puppyId)?.status==='reserved'}:{})}
    if(retiredStripeRequest(p)){result={...result,retiredAccount:true,checkoutUrl:undefined,stripeCheckoutUrl:undefined}}
-   else if(liveWorkspaceEnabled()){try{result={...result,checkoutUrl:livePaymentUrl(p)}}catch{/* Unprepared link stays unavailable. */}}
+   else if(liveWorkspaceEnabled()){try{result={...result,checkoutUrl:livePaymentUrl(p)}}catch{result={...result,checkoutUrl:undefined,stripeCheckoutUrl:undefined}}}
    return result
   })
   const feedbackEnabled=process.env.FLUFFYTAIL_FEEDBACK_ENABLED==='1'
@@ -193,7 +196,18 @@ export async function prepareEmailAction(input:unknown,origin:string){
     try{await client.patch(family._id).ifRevisionId(family._rev).set({'profile.paymentConfirmationMessage':action.message}).commit({visibility:'sync'})}catch(error){if((error as {statusCode?:number}).statusCode===409)throw new EmailWorkflowError('The family changed in another tab. Your message is kept; refresh and save again.',409);throw error}
     return {}
   }
-  if(action.type==='checkout'||action.type==='verify')return await paymentTransport(action,family,origin)
+  if(action.type==='checkout'||action.type==='verify'){
+    try{return await paymentTransport(action,family,origin)}catch(error){
+      if(action.type==='checkout'){
+        const request=await client.getDocument<PaymentRequest>(action.paymentRequestId)
+        if(request?._type==='staffPaymentRequest'&&request.workspace===workspaceNamespace()&&request.familyId===family.familyKey&&!request.closedAt&&!retiredStripeRequest(request)){
+          const message=error instanceof EmailWorkflowError?error.message:'The payment link could not be prepared. Your existing request is kept; retry this same request after reconnecting.'
+          await client.patch(request._id).set({checkoutPreparationError:message}).commit({visibility:'sync'}).catch(()=>{})
+        }
+      }
+      throw error
+    }
+  }
   if(action.type==='payment'){
     if(paymentTestWorkspaceEnabled()||liveWorkspaceEnabled()){
       if(liveWorkspaceEnabled())requireLivePaymentConfiguration();else requirePaymentTestConfiguration()
@@ -318,7 +332,11 @@ export async function validateSavedEmailReview(id:string,origin:string){
 
 async function paymentTransport(action:{type:'checkout'|'verify';familyId:string;paymentRequestId:string},family:SavedFamily,origin:string){
   requireWorkspace()
-  if(liveWorkspaceEnabled()&&origin!==requireLivePaymentConfiguration())throw new EmailWorkflowError('Open payments on the real FluffyTail website.',409)
+  if(liveWorkspaceEnabled()){
+    const publicOrigin=requireLivePaymentConfiguration()
+    if(origin!==publicOrigin&&origin!=='https://admin.fluffytailshihtzu.com')throw new EmailWorkflowError('Open payments in the FluffyTail staff workspace.',409)
+    origin=publicOrigin
+  }
   if(paymentTestWorkspaceEnabled()){const canonical=requirePaymentTestConfiguration();if(origin!==canonical)throw new EmailWorkflowError('Open payment testing from its stable entry address.',409)}
   if(!paymentTestWorkspaceEnabled()&&(liveWorkspaceEnabled()?!/^(?:sk|rk)_live_/.test(stripeServerSecretKey()||''):(process.env.FLUFFYTAIL_STRIPE_TEST_ENABLED!=='1'||! /^(?:sk|rk|rkcs)_test_/.test(stripeServerSecretKey()||''))))throw new EmailWorkflowError('Stripe checkout is not configured. No payment was created.',503)
   if(family.profile.source!=='inquiry')throw new EmailWorkflowError('Connect a saved inquiry family before using Stripe test checkout.',409)
@@ -330,7 +348,7 @@ async function paymentTransport(action:{type:'checkout'|'verify';familyId:string
       const session=await getStripe().checkout.sessions.retrieve(request.checkoutSessionId)
       verifySession(session,request,family)
       if(session.status==='expired')throw new EmailWorkflowError('This checkout has expired. Its payment history is kept; review it before preparing a new request.',409)
-      if(!request.checkoutUrl&&request.publicToken)await client.patch(request._id).set({checkoutUrl:`${origin}/pay/${request.publicToken}`}).commit({visibility:'sync'})
+      if(request.checkoutPreparationError||!request.checkoutUrl&&request.publicToken)await client.patch(request._id).set({checkoutPreparationError:'',...(request.publicToken?{checkoutUrl:`${origin}/pay/${request.publicToken}`}:{})}).commit({visibility:'sync'})
       // Inserting or reopening a prepared request must not create Checkout again.
       return {}
     }
@@ -342,7 +360,7 @@ async function paymentTransport(action:{type:'checkout'|'verify';familyId:string
     if(!result.sessionId?.startsWith(liveWorkspaceEnabled()?'cs_live_':'cs_test_'))throw new EmailWorkflowError('A Stripe test checkout could not be confirmed.',503)
     const session=await getStripe().checkout.sessions.retrieve(result.sessionId)
     verifySession(session,request,family)
-    await client.patch(request._id).set({checkoutSessionId:session.id,checkoutUrl:request.publicToken?`${origin}/pay/${request.publicToken}`:'shortUrl' in result?result.shortUrl:result.url,...(request.publicToken?{stripeCheckoutUrl:session.url}:{}),paymentVerification:'unverified'}).commit({visibility:'sync'})
+    await client.patch(request._id).set({checkoutPreparationError:'',checkoutSessionId:session.id,checkoutUrl:request.publicToken?`${origin}/pay/${request.publicToken}`:'shortUrl' in result?result.shortUrl:result.url,...(request.publicToken?{stripeCheckoutUrl:session.url}:{}),paymentVerification:'unverified'}).commit({visibility:'sync'})
     return {}
   }
   if(!request.checkoutSessionId?.startsWith(liveWorkspaceEnabled()?'cs_live_':'cs_test_'))throw new EmailWorkflowError('Create a test checkout first.',409)
