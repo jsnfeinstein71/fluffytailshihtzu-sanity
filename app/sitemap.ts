@@ -25,6 +25,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.8,
     },
     {
+      url: `${base}/verify`,
+      changeFrequency: 'yearly',
+      priority: 0.3,
+    },
+    {
       url: `${base}/the-breed`,
       changeFrequency: 'monthly',
       priority: 0.8,

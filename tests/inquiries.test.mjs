@@ -392,7 +392,7 @@ test('Contact starts empty with a placeholder while future-litter links retain t
   assert.match(html, /placeholder="Tell Jeanne what you’d like to know\."/)
   assert.match(html, /<textarea[^>]*name="message"[^>]*required=""><\/textarea>/)
   assert.doesNotMatch(html, /I would like to hear about future puppies and upcoming litters/)
-  assert.match(html, /href="https:\/\/www.gooddog.com\/breeders\/fixture"/)
+  assert.match(html, /href="https:\/\/my.gooddog.com\/fluffytail-shih-tzu-alabama"/)
   assert.match(html, /href="\/puppy-inquiry\?interest=waitlist"/)
   assert.doesNotMatch(html, /name="smsConsent"|<iframe|class="inquiry-context"/)
   const future = renderToStaticMarkup(await InquiryPage({searchParams: Promise.resolve({interest: 'waitlist'})}))
