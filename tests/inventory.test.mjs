@@ -359,7 +359,7 @@ test('public routes render and only Contact offers waitlist and GoodDog actions'
     if (path === 'contact') {
       assert.match(html, /\/puppy-inquiry\?interest=waitlist/)
       assert.doesNotMatch(html, /<iframe|tally.so/)
-      assert.match(html, /https:\/\/www.gooddog.com\/breeders\/fixture/)
+      assert.match(html, /https:\/\/my.gooddog.com\/fluffytail-shih-tzu-alabama/)
     } else {
       assert.doesNotMatch(html, /href="https:\/\/www.gooddog.com|src="https:\/\/tally.so\/embed\/waitlist-fixture/)
     }
