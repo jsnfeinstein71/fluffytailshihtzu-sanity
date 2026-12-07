@@ -33,7 +33,7 @@ const portraits: Record<string, {sourcePhotoUrl: string; src: string; previousCd
   },
   'd77aee5f-0007-459a-b265-14a7de70a0e4': {
     sourcePhotoUrl: 'https://cdn.sanity.io/images/3glz6dkx/production/7b91b77629b3355b3d2faf0073e0f4cb31b8bdb2-1254x1254.png',
-    src: '/puppies/hugo-profile-2026-11.png',
+    src: '/puppies/hugo-profile-2026-12.png',
   },
   '34407f50-212d-476c-b667-8ab11b4c3b5d': {
     sourcePhotoUrl: 'https://cdn.sanity.io/images/3glz6dkx/production/0997327a9071e688f59c2b526302e61c38afd008-1254x1254.png',
@@ -41,7 +41,7 @@ const portraits: Record<string, {sourcePhotoUrl: string; src: string; previousCd
   },
   '21e0b642-9e85-4197-937c-5cd9ef373dde': {
     sourcePhotoUrl: 'https://cdn.sanity.io/images/3glz6dkx/production/6616ac669198d2c4947e2591532f9552214d1910-1254x1254.png',
-    src: '/puppies/klaus-profile-2026-11.png',
+    src: '/puppies/klaus-profile-2026-12.png',
   },
   'e7397ed4-e064-480e-926c-6d159e40acbd': {
     sourcePhotoUrl: 'https://cdn.sanity.io/images/3glz6dkx/production/ee911f5d9151ec8fadcb1dffde1545b8c2dc0cf1-1254x1254.png',
