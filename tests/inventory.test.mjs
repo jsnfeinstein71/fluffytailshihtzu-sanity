@@ -370,7 +370,84 @@ test('public routes render and only Contact offers waitlist and GoodDog actions'
     waitlistUrl: 'https://tally.so/embed/waitlist-fixture',
     goodDogUrl: 'https://www.gooddog.com/breeders/fixture',
   }]
-  for (const path of ['about', 'the-breed', 'puppy-resources', '…1042 tokens truncated…]).length, 3)
+  for (const path of ['about', 'the-breed', 'puppy-resources', 'pricing', 'available-puppies', 'upcoming-litters', 'contact', 'privacy-policy', 'terms-and-conditions', 'puppy-inquiry', 'payment-success']) {
+    const {default: Page} = await import(`../app/${path}/page.tsx`)
+    const html = await render(Page, path === 'puppy-inquiry' ? {searchParams: Promise.resolve({puppy: 'available', litter: 'current', puppyPageUrl: 'https://www.fluffytailshihtzu.com/puppies/available'})} : {})
+    assert.match(html, /<main/)
+    if (path === 'contact') {
+      assert.match(html, /\/puppy-inquiry\?interest=waitlist/)
+      assert.doesNotMatch(html, /<iframe|tally.so/)
+      assert.match(html, /https:\/\/my.gooddog.com\/fluffytail-shih-tzu-alabama/)
+    } else {
+      assert.doesNotMatch(html, /href="https:\/\/www.gooddog.com|src="https:\/\/tally.so\/embed\/waitlist-fixture/)
+    }
+    if (path === 'puppy-inquiry') {
+      assert.match(html, /aria-label="Puppy inquiry"/)
+      assert.match(html, /Litter: current/)
+      assert.match(html, /name="email"/)
+      assert.doesNotMatch(html, /<iframe|tally.so/)
+    }
+  }
+})
+
+test('editorial pages preserve the breed photo and Poppy resources portrait with empty inventory', async () => {
+  const {default: Breed} = await import('../app/the-breed/page.tsx')
+  const {default: Resources} = await import('../app/puppy-resources/page.tsx')
+  dataset = [
+    {_id: 'adult-image', _type: 'sanity.imageAsset', url: '/original-adult.jpg'},
+    {_id: 'puppy-image', _type: 'sanity.imageAsset', url: '/original-puppy.jpg'},
+    litter('current-photo', 'current', {groupPhoto: {asset: {_ref: 'adult-image'}}}),
+    puppy('featured', 'current-photo', 'available', {mainImage: {asset: {_ref: 'puppy-image'}}}),
+  ]
+  for (const Page of [Breed]) {
+    const html = await render(Page)
+    assert.match(html, /class="content-photo"/)
+    assert.match(html, /src="\/original-adult.jpg"/)
+  }
+  assert.match(await render(Resources), /src="\/puppies\/poppy-getting-ready-2026-12.webp"/)
+  dataset = []
+  for (const Page of [Breed, Resources]) {
+    const html = await render(Page)
+    assert.match(html, /class="wrap content-page"/)
+    assert.doesNotMatch(html, /src="undefined"/)
+    if (Page === Resources) {
+      assert.match(html, /src="\/puppies\/poppy-getting-ready-2026-12.webp"/)
+      assert.match(html, /alt="Poppy being gently held, getting ready for home"/)
+    } else {
+      assert.doesNotMatch(html, /class="content-photo"/)
+    }
+    assert.match(html, /href="\/(?:available-puppies|contact)"/)
+  }
+})
+
+test('pricing overview retains Sanity ranges, puppy overrides and invalid-price fallback', async () => {
+  const {default: Pricing} = await import('../app/pricing/page.tsx')
+  dataset = [
+    litter('current', 'current', {price: 1600, deposit: 400}),
+    litter('expected', 'planned', {price: 1800, deposit: 500}),
+    litter('past', 'past', {price: 9000, deposit: 300}),
+    puppy('override', 'current', 'available', {overridePrice: 2100.25}),
+  ]
+  const html = await render(Pricing)
+  assert.match(html, /\$1,600\.00 to \$2,100\.25/)
+  assert.doesNotMatch(html, /\$9,000/)
+  assert.match(html, /\$400\.00 to \$500\.00/)
+  assert.match(html, /Your deposit counts toward your puppy’s total price/)
+  assert.doesNotMatch(html, /\$300/)
+  assert.match(html, /<ol class="pricing-steps">/)
+  dataset = [litter('invalid', 'current', {price: 0, deposit: 400})]
+  const invalid = await render(Pricing)
+  assert.match(invalid, /Please contact FluffyTail to confirm pricing/)
+  assert.doesNotMatch(invalid, /\$0|\$400/)
+  assert.match(invalid, /Please contact FluffyTail to confirm the deposit/)
+})
+
+test('pricing shows the configured litter deposit beside its price without hardcoded amounts', async () => {
+  const {default: Pricing} = await import('../app/pricing/page.tsx')
+  dataset = [litter('current', 'current', {price: 1600, deposit: 400})]
+  const html = await render(Pricing)
+  assert.match(html, /Your puppy’s price[\s\S]*\$1,600\.00[\s\S]*<h2>Your deposit<\/h2>[\s\S]*\$400\.00/)
+  assert.equal((html.match(/<li><h3>/g) || []).length, 3)
   dataset = [litter('updated', 'current', {price: 1850.5, deposit: 450.25})]
   const updated = await render(Pricing)
   assert.match(updated, /\$1,850\.50/)
