@@ -2,7 +2,7 @@ import type { MetadataRoute } from 'next'
 import { client } from '@/sanity/lib/client'
 import {puppySitemapQuery} from '@/sanity/lib/inventory-queries'
 
-export const revalidate = 3600
+export const revalidate = 60
 
 type PuppySlug = {
   slug: string
@@ -11,7 +11,7 @@ type PuppySlug = {
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = 'https://www.fluffytailshihtzu.com'
-  const puppies = await client.fetch<PuppySlug[]>(puppySitemapQuery, {}, {perspective: 'published', next: {revalidate: 3600}})
+  const puppies = await client.fetch<PuppySlug[]>(puppySitemapQuery, {}, {perspective: 'published', next: {revalidate: 60}})
 
   const staticPages: MetadataRoute.Sitemap = [
     {

@@ -6,7 +6,7 @@ import Link from 'next/link'
 import InquiryForm from '../components/InquiryForm'
 import {goodDogReferralUrl} from '@/lib/good-dog'
 
-export const revalidate = 3600
+export const revalidate = 60
 import {publicPageMetadata} from '@/lib/seo'
 export const metadata = publicPageMetadata({title: 'Contact Jeanne', description:pageDescriptions.contact, path: '/contact'})
 

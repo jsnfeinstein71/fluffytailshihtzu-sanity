@@ -2,7 +2,7 @@ import '../home.css'
 import '../content.css'
 import Link from 'next/link'
 import {pageDescriptions} from '@/lib/public-copy'
-export const revalidate = 3600
+export const revalidate = 60
 import {publicPageMetadata} from '@/lib/seo'
 export const metadata = publicPageMetadata({
   title: 'Getting ready for home',

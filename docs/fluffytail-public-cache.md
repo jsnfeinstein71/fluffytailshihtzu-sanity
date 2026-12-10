@@ -11,3 +11,14 @@ Sitemap static URLs no longer claim they changed at every regeneration. Actual p
 Capacity: at sustained traffic, an hourly interval permits at most about 24 scheduled regeneration opportunities per route per day rather than 1440 at one minute, excluding deposits, deployments and errors. This is not a prediction of billable writes: traffic, output byte size/change, cache layers and rolling-window expiry determine actual units. Check the Vercel rolling-30-day ISR total and same-length post-release write window; do not promise a fixed percentage or guaranteed quota cap. Existing usage does not reset on release.
 
 Verification uses synthetic tests/build only. No real payments, customer sends, data writes, cache-wide purges, credentials, billing or security settings are changed.
+
+
+## December 10 performance update
+
+Owner now prioritizes speed and freshness over the free-plan usage budget and accepts evaluating paid hosting. Public route/shared fetch fallback revalidation returns to 60 seconds. This supersedes the hourly editorial delay above. Request-triggered background refresh still is not a hard 60-second delivery guarantee; already-open pages are not pushed.
+
+Public family-story reads now use the published perspective and a `public-feedback` tag, allowing the homepage and Our Families to be served from Next/Vercel cache instead of executing an uncached story query on every visit. Successful publication, edits/reordering, unpublication and keep-private actions immediately expire the tag after the transaction is query-visible. Failed commits do not invalidate. Photos keep their uncached withdrawal check; private submissions, invitations and staff APIs remain uncached.
+
+Saved-workspace loading now shares its identical paid-record query within each request instead of repeating it for every family. Family-specific matching is unchanged, and the next request fetches fresh balances. No public/private cross-request cache is introduced for financial data.
+
+The restored interval can increase ISR usage compared with the prior budget configuration. This release does not change billing, enable a paid plan, send messages, charge customers or alter stored records.
