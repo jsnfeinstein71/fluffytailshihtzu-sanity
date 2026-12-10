@@ -6,6 +6,7 @@ import type {SavedFamily,WorkspaceMutation,WorkspaceResult} from './persistence'
 
 type Conflict = {familyId:string;channel:Channel;saved:string}
 const endpoint='/inbox/workspace/api/state'
+const loadTimeoutMs=65000
 class WorkspaceResponseError extends Error {}
 const requestUrl=()=>new URL(endpoint,window.location.origin).href
 export function useSavedWorkspace() {
@@ -38,7 +39,7 @@ export function useSavedWorkspace() {
   const load=useCallback(async(signal?:AbortSignal)=>{
     setLoading(true);setError('')
     try{
-      const response=await fetch(requestUrl(),{cache:'no-store',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000)})
+      const response=await fetch(requestUrl(),{cache:'no-store',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(loadTimeoutMs)]):AbortSignal.timeout(loadTimeoutMs)})
       const data=await response.json() as WorkspaceResult
       if(!response.ok)throw new WorkspaceResponseError(data.error||'The saved workspace could not be loaded.')
       if(!Array.isArray(data.families))throw new WorkspaceResponseError('The saved workspace returned an unexpected response.')
@@ -52,7 +53,8 @@ export function useSavedWorkspace() {
     if(inFlight.current)return false
     inFlight.current=true;setBusy(true);setError('')
     try{
-      const response=await fetch(requestUrl(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(action),signal:AbortSignal.timeout(15000)})
+      const timeoutMs=action.type==='sync-inquiries'||action.type==='initialize'?loadTimeoutMs:15000
+      const response=await fetch(requestUrl(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(action),signal:AbortSignal.timeout(timeoutMs)})
       const data=await response.json() as WorkspaceResult
       if(!response.ok){
         if(data.conflict){setConflicts(previous=>({...previous,[draftKey(data.conflict!.familyId,data.conflict!.channel)]:data.conflict!}));return false}

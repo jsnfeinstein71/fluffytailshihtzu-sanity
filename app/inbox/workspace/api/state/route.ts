@@ -1,13 +1,13 @@
-import {liveWorkspaceEnabled} from '@/lib/workspace-mode'
 import {NextResponse} from 'next/server'
 import {requireOperator} from '@/lib/operator-auth'
 import {readRequestText} from '@/lib/request-body'
 import {InquiryError} from '@/lib/inquiry'
 import {operationalWriteFreeze} from '@/sanity/lib/write-freeze'
-import {listWorkspaceFamilies, mutateWorkspace, syncInquiryFamilies, WorkspaceError} from '@/sanity/lib/workspace'
+import {listWorkspaceFamilies, mutateWorkspace, WorkspaceError} from '@/sanity/lib/workspace'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60
 const headers = {'Cache-Control':'private, no-store'}
 
 function failure(error:unknown) {
@@ -18,7 +18,9 @@ function failure(error:unknown) {
 export async function GET(req:Request) {
   const denied = await requireOperator(req)
   if (denied) return denied
-  try {if(liveWorkspaceEnabled()&&!operationalWriteFreeze())await syncInquiryFamilies();return NextResponse.json({families:await listWorkspaceFamilies()},{headers})}
+  // Inquiry submission projects its own family. Full recovery sync is an explicit
+  // POST action; repeating it here makes every read wait for historical writes.
+  try {return NextResponse.json({families:await listWorkspaceFamilies()},{headers})}
   catch (error) {return failure(error)}
 }
 export async function POST(req:Request) {

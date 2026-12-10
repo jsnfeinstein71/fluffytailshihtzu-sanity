@@ -3,6 +3,7 @@ import {test,beforeEach} from 'node:test'
 import assert from 'node:assert/strict'
 import {workspaceStoreFixture} from './workspace-store-fixture.mjs'
 const state=await import('../app/inbox/workspace/api/state/route.ts')
+const {projectInquiryFamily}=await import('../sanity/lib/workspace.ts')
 const email=await import('../app/inbox/workspace/api/email/route.ts')
 const sms=await import('../app/inbox/workspace/api/sms/route.ts')
 const access=await import('../app/inbox/access/api/route.ts')
@@ -17,19 +18,35 @@ const request=(path,body,extra={})=>new Request(origin+path,{method:body?'POST':
 const send=body=>email.POST(request('/inbox/workspace/api/email',body))
 async function json(response){assert.equal(response.status,200,await response.clone().text());return response.json()}
 const legacy={_id:'legacy-inquiry',_type:'puppyInquiry',source:'fluffytail',submittedAt:'2026-10-26T20:00:00Z',name:'Offline Family',email:'offline-family@example.org',phone:'+12025550123',preferredContactMethod:'Either',smsConsent:true,message:'An existing inquiry',puppyId:'live-puppy'}
-beforeEach(()=>{
+beforeEach(async()=>{
  Object.assign(process.env,{VERCEL_ENV:'production',NEXT_PUBLIC_SANITY_PROJECT_ID:'3glz6dkx',NEXT_PUBLIC_SANITY_DATASET:'production',FLUFFYTAIL_STAFF_WORKSPACE_ENABLED:'1',FLUFFYTAIL_MAIL_MODE:'pair',FLUFFYTAIL_PAIR_SEND_ENABLED:'1',FLUFFYTAIL_PAIR_READ_ENABLED:'1',FLUFFYTAIL_PAIR_MAIL_PASSWORD:'offline-only',FLUFFYTAIL_WRITE_FREEZE:'0',INBOX_BASIC_AUTH_USER:'staff',INBOX_BASIC_AUTH_PASS:'offline-password',TWILIO_FROM_NUMBER:'+12025550100',STRIPE_SECRET_KEY:'sk_live_offline_fixture',STRIPE_WEBHOOK_SECRET:'whsec_offline_fixture'})
  store=workspaceStoreFixture([legacy,{_id:'live-litter',_type:'litter',title:'Existing litter',status:'current',price:1600,deposit:400},{_id:'live-puppy',_rev:'p1',_type:'puppy',name:'Puppy',status:'available',slug:{current:'puppy'},litter:{_ref:'live-litter'}}]);globalThis.fixtureOperatorClient=store;mailCalls=0;smsCalls=0;scope=[];sessions=new Map()
  globalThis.fixtureMailProvider={capabilities:{provider:'pair',canDispatch:true,canSync:true},send:async message=>{mailCalls++;assert.equal(message.to,legacy.email);return {outcome:'accepted',code:'OFFLINE_ACCEPTED'}},sync:async input=>{scope.push(input);return {validity:'mailbox',lastUid:10,messages:[]}}}
  globalThis.fixtureTwilio={messages:{create:async()=>{smsCalls++;return {sid:'SM'+'a'.repeat(32),status:'queued'}}}}
  globalThis.fixtureStripe={checkout:{sessions:{create:async data=>{const s={id:'cs_live_offline',url:'https://checkout.stripe.com/c/pay/cs_live_offline',livemode:true,currency:'usd',amount_total:data.line_items[0].price_data.unit_amount,metadata:data.metadata,payment_status:'unpaid'};sessions.set(s.id,s);return s},retrieve:async id=>structuredClone(sessions.get(id))}}}
+ // Match the normal inquiry submission path, which saves its family immediately.
+ await projectInquiryFamily(legacy)
 })
 async function load(){return json(await state.GET(request('/inbox/workspace/api/state')))}
 async function prepare(){const family=(await load()).families[0];const saved=await json(await send({type:'save',familyId:family.familyKey,revision:null,value:{subject:'Your puppy inquiry',body:'This message is exercised only against an offline provider.',replyToId:null,paymentRequestId:null}}));const draft=saved.drafts[0];const reviewed=await json(await send({type:'review',familyId:family.familyKey,revision:draft.revision,requestId:'00000000-0000-4000-8000-000000000601'}));return {family,review:reviewed.reviews[0]}}
 test('live workspace projects existing real-shaped inquiries privately, never seeds examples, and folds exact repeat identities without overwriting drafts',async()=>{
  let data=await load();assert.equal(data.families.length,1);assert.equal(data.families[0].workspace,'live-v1');assert.equal(data.families[0].profile.email,legacy.email)
  await json(await state.POST(request('/inbox/workspace/api/state',{type:'draft',familyId:data.families[0].familyKey,channel:'Text',body:'Keep this draft',base:''})))
- store.documents.set('another-inquiry',{...legacy,_id:'another-inquiry',message:'A follow-up inquiry',submittedAt:'2026-10-26T21:00:00Z'});data=await load();assert.equal(data.families.length,1);assert.equal(data.families[0].profile.messages.length,2);assert.equal(data.families[0].drafts.Text,'Keep this draft');assert.equal(store.documents.get(legacy._id).message,legacy.message)
+ store.documents.set('another-inquiry',{...legacy,_id:'another-inquiry',message:'A follow-up inquiry',submittedAt:'2026-10-26T21:00:00Z'});data=await json(await state.POST(request('/inbox/workspace/api/state',{type:'sync-inquiries'})));assert.equal(data.families.length,1);assert.equal(data.families[0].profile.messages.length,2);assert.equal(data.families[0].drafts.Text,'Keep this draft');assert.equal(store.documents.get(legacy._id).message,legacy.message)
+})
+test('saved families load without historical inquiry scans or writes, even when recovery sync is unavailable',async()=>{
+ const family=(await load()).families[0]
+ await json(await state.POST(request('/inbox/workspace/api/state',{type:'draft',familyId:family.familyKey,channel:'Text',body:'Keep my unsent draft',base:''})))
+ const before=structuredClone([...store.documents.values()]),fetch=store.fetch.bind(store)
+ store.fetch=async(query,params)=>{if(query.includes('puppyInquiry'))throw new Error('Historical inquiry scan unavailable');return fetch(query,params)}
+ for(const method of ['create','createIfNotExists','transaction','patch'])store[method]=()=>{throw new Error('Loading saved families must not write')}
+ const response=await state.GET(request('/inbox/workspace/api/state')),data=await json(response)
+ assert.equal(response.headers.get('cache-control'),'private, no-store')
+ assert.equal(data.families.length,1);assert.equal(data.families[0].drafts.Text,'Keep my unsent draft')
+ assert.deepEqual([...store.documents.values()],before)
+ assert.equal((await state.POST(request('/inbox/workspace/api/state',{type:'sync-inquiries'}))).status,503)
+ assert.equal((await load()).families.length,1)
+ assert.equal(mailCalls,0);assert.equal(smsCalls,0)
 })
 test('live email requires explicit confirmation, persists acceptance once, initializes a future-only family cursor and never changes payments',async()=>{
  const {family,review}=await prepare();assert.equal((await send({type:'dispatch',reviewId:review._id})).status,400);assert.equal(mailCalls,0)
