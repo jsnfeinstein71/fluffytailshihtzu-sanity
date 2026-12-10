@@ -159,3 +159,21 @@ test('conversation merges inquiry, SMS and email chronologically with channel an
  const data={messages:[{id:'email',familyId:'family',direction:'in',time:'2026-10-26T20:02:00Z',body:'Email reply',subject:'Reply',messageId:'<reply@example.org>'}],outgoing:[{_id:'out',familyId:'family',body:'Email sent',subject:'Hello',state:'accepted',attempts:[{startedAt:'2026-10-26T20:01:00Z'}]}]}
  const events=conversationEvents(family,data);assert.deepEqual(events.map(e=>e.id),['inquiry','out','email','sms']);assert.deepEqual(events.map(e=>e.label),['Website inquiry','Email','Email','Text']);assert.match(events[1].status,/delivery unconfirmed/);assert.equal(events[2].replyId,'email')
 })
+
+
+test('family loading reads payments once per request and keeps family balances isolated and fresh',async()=>{
+ const second={...legacy,_id:'second-offline-inquiry',name:'Second Offline Family',email:'second@example.org',phone:'+12025550124'}
+ await projectInquiryFamily(second)
+ const paid={_id:'first-paid',_type:'paymentRecord',paymentStatus:'paid',amountPaid:400,customerEmail:legacy.email,puppySlug:'puppy',quotedTotalCents:160000}
+ store.documents.set(paid._id,paid)
+ const fetch=store.fetch.bind(store);let reads=0
+ store.fetch=async(q,p,options)=>{if(q.startsWith('*[_type == "paymentRecord" && paymentStatus == "paid"][0...1000]')){reads++;assert.deepEqual(options,{cache:'no-store'})}return fetch(q,p,options)}
+ let data=await load()
+ assert.equal(reads,1);assert.equal(data.families.length,2)
+ assert.equal(data.families.find(f=>f.profile.email===legacy.email).profile.records[0].amountPaid,400)
+ assert.deepEqual(data.families.find(f=>f.profile.email===second.email).profile.records,[])
+ store.documents.set('second-paid',{...paid,_id:'second-paid',customerEmail:second.email,amountPaid:300})
+ data=await load();assert.equal(reads,2)
+ assert.equal(data.families.find(f=>f.profile.email===second.email).profile.records[0].amountPaid,300)
+ assert.equal(mailCalls,0);assert.equal(smsCalls,0)
+})

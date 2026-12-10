@@ -1,3 +1,4 @@
+export const revalidate = 60
 import FamilyStories from '../components/FamilyStories'
 import FeedbackReviewNotice from '../components/FeedbackReviewNotice'
 import {listPublicStories} from '@/sanity/lib/feedback'

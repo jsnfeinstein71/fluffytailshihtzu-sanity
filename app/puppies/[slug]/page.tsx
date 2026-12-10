@@ -1,4 +1,4 @@
-export const revalidate = 3600
+export const revalidate = 60
 
 import '../../home.css'
 import './puppy-detail.css'
@@ -14,6 +14,12 @@ import PublicImage from '../../components/PublicImage'
 import PriceDetails from '../../components/PriceDetails'
 
 type Props = {params: Promise<{slug: string}>}
+
+// Generate each published puppy page on its first visit, then serve it from ISR.
+// New slugs remain available without waiting for another deployment.
+export function generateStaticParams(): {slug: string}[] {
+  return []
+}
 
 export async function generateMetadata({params}: Props) {
   const {slug} = await params

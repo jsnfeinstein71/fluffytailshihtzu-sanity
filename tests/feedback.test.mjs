@@ -14,8 +14,9 @@ const privatePhoto=await import('../app/inbox/workspace/api/feedback/photo/[id]/
 const id='inquiry-'+'a'.repeat(64),other='inquiry-'+'b'.repeat(64),origin='http://localhost:3100'
 const auth='Basic '+Buffer.from('fixture-operator:fixture-only-password').toString('base64')
 const family=key=>({_id:workspaceId(key),_rev:'seed-'+key,_type:'staffFamily',schemaVersion:1,workspace:'review-v1',familyKey:key,profile:{id:key,name:'Fictional Morgan Family',initials:'FM',email:key+'@example.test',phone:'',preference:'Email',smsConsent:false,stage:'New inquiry',next:'Review',records:[],messages:[]},drafts:{Email:'Keep my unsent note',Text:''},notes:[],checks:[]})
-let store
+let store,invalidations
 beforeEach(()=>{
+ invalidations=[];globalThis.fixtureRevalidateTag=(...args)=>invalidations.push(args)
  Object.assign(process.env,{VERCEL_ENV:'preview',NEXT_PUBLIC_SANITY_PROJECT_ID:'gu1xkpsg',NEXT_PUBLIC_SANITY_DATASET:'synthetic',INBOX_BASIC_AUTH_USER:'fixture-operator',INBOX_BASIC_AUTH_PASS:'fixture-only-password',FLUFFYTAIL_WRITE_FREEZE:'0',FLUFFYTAIL_FEEDBACK_ENABLED:'1',FEEDBACK_INVITATION_SECRET:'fixture-feedback-secret-for-local-tests-only-123456789',FEEDBACK_PUBLIC_ORIGIN:origin})
  for(const key of ['STAFF_PASSKEY_MODE','FLUFFYTAIL_LITTER_RESERVATIONS_ENABLED','FLUFFYTAIL_PAYMENT_TEST_WORKSPACE'])delete process.env[key]
  store=workspaceStoreFixture([family(id),family(other)]);globalThis.fixtureOperatorClient=store
@@ -156,4 +157,28 @@ test('owner permission is a separate audited idempotent action that preserves or
  for(const actor of ['', 'customer', 'Good Dog', 'preview-operator'])await assert.rejects(service.recordImportedFeedbackPermission(s.id,note,actor),/named FluffyTail owner/)
  await assert.rejects(service.recordImportedFeedbackPermission(s.id,'   ','jeanne'),/check your feedback/)
  const own=await submit(await invitation());await assert.rejects(service.recordImportedFeedbackPermission(own.id,note,'jeanne'),/only to imported feedback/)
+})
+
+
+test('public stories use a published-only tagged cache, while photos retain immediate withdrawal checks',async()=>{
+ const calls=[];globalThis.fixtureSanityFetch=async(...args)=>{calls.push(args);return []}
+ await service.listPublicStories()
+ assert.deepEqual(calls[0][2],{perspective:'published',next:{revalidate:60,tags:['public-feedback']}})
+ await service.publicFeedbackPhoto('family-story-'+'a'.repeat(64))
+ assert.deepEqual(calls[1][2],{cache:'no-store'})
+})
+
+test('publication changes expire public feedback only after a successful commit',async()=>{
+ const s=await submit(await invitation())
+ assert.deepEqual(invalidations,[])
+ await publish(s)
+ assert.deepEqual(invalidations,[['public-feedback',{expire:0}]])
+ await service.manageFeedback({action:'unpublish',submissionId:s.id},'jeanne')
+ await service.manageFeedback({action:'keep-private',submissionId:s.id},'jeanne')
+ assert.equal(invalidations.length,3)
+ const transaction=store.transaction
+ store.transaction=(...args)=>{const tx=transaction(...args);tx.commit=async()=>{throw new Error('fixture commit failed')};return tx}
+ await assert.rejects(publish(s),/fixture commit failed/)
+ assert.equal(invalidations.length,3)
+ assert.deepEqual(await service.listPublicStories(),[])
 })
