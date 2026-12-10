@@ -13,11 +13,11 @@ export default function LitterTile({litter, photoSizes}: {litter: Litter; photoS
   const parentPortrait = getParentPortrait(litter.groupPhotoUrl)
   return (
     <div className="tile" data-litter-id={litter._id}>
-      <div className={`tileImg${parentPortrait ? ' tileImg-parent-portrait' : ''}`}>{litter.groupPhotoUrl ? parentPortrait
+      {litter.groupPhotoUrl || normalizeLitterStatus(litter.status) !== 'past' ? <div className={`tileImg${parentPortrait ? ' tileImg-parent-portrait' : ''}`}>{litter.groupPhotoUrl ? parentPortrait
         ? <PublicImage src={litter.groupPhotoUrl} alt={`${parentPortrait.name}, one of Jeanne's Shih Tzus`} sizes={photoSizes || '(max-width: 600px) calc(100vw - 42px), 150px'} />
         : photoSizes
         ? <PublicImage src={litter.groupPhotoUrl} alt={litter.title || 'Litter photo'} sizes={photoSizes} />
-        : <img src={litter.groupPhotoUrl} alt={litter.title || 'Litter photo'} /> : null}</div>
+        : <img src={litter.groupPhotoUrl} alt={litter.title || 'Litter photo'} /> : null}</div> : null}
       <div className="tileMeta">
         <p className="tileName">{litter.title || 'Untitled litter'}</p>
         <p className="tileSub">{formatLitterStatus(litter.status)}{date ? ` • ${expected ? 'Expected around ' : 'Born '}${date}` : ''}</p>

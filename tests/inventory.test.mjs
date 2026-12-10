@@ -86,7 +86,10 @@ test('past litters retain photos, metadata and original puppy relationships in c
   assert.match(html, /<details class="available-past-litter"[^>]*data-past-litter-id="archive"/)
   assert.doesNotMatch(html, /<details[^>]*\bopen(?:=|\s|>)/)
   for (const text of ['/original-archive.jpg', 'Historical summary', '$1,500', '$300', 'Past litters']) assert.ok(html.includes(text), text)
-  for (const id of ['past-reserved', 'past-home']) assert.doesNotMatch(html, new RegExp(`data-puppy-id="${id}"`))
+  for (const id of ['past-reserved', 'past-home']) {
+    assert.match(html, new RegExp(`data-puppy-id="${id}"`))
+    assert.match(html, new RegExp(`href="/puppies/${id}"`))
+  }
   assert.doesNotMatch(html, /available-count/)
 })
 
@@ -108,7 +111,7 @@ test('browsing handles empty litters and invalid pricing without invented dates 
   assert.match(empty, /href="\/upcoming-litters"/)
 })
 
-test('all statuses remain in inventory and direct pages, but only Available is listed', async () => {
+test('all statuses remain in inventory and direct pages, but only Available is listed for current litters', async () => {
   for (const status of ['available', 'hold', 'reserved', 'sold', 'holdback', 'gone-home', 'unexpected', null]) {
     dataset = [litter('original'), puppy('puppy', 'original', status)]
     for (const Component of [Home, Available]) {
@@ -128,12 +131,27 @@ test('all statuses remain in inventory and direct pages, but only Available is l
   }
 })
 
-test('past litter announcements remain while unavailable puppy cards are hidden', async () => {
-  dataset = [litter('old', 'past'), puppy('reserved', 'old', 'reserved'), puppy('home', 'old', 'gone-home')]
+test('past litters show every public puppy regardless of status, even without a group photo', async () => {
+  const statuses = ['available', 'hold', 'reserved', 'sold', 'holdback', 'gone-home', 'unexpected', null]
+  dataset = [litter('old', 'past'), ...statuses.map((status, i) => puppy(`archived-${i}`, 'old', status)),
+    puppy('hidden', 'old', 'gone-home', {isVisible: false}), puppy('drafts.archived', 'old', 'gone-home'),
+    puppy('versions.release.archived', 'old', 'gone-home'),
+    litter('other', 'current'), puppy('current-reserved', 'other', 'reserved')]
   const html = await render(Available)
   assert.match(html, /data-past-litter-id="old"/)
-  assert.equal((html.match(/data-puppy-id=/g) || []).length, 0)
+  assert.match(html, /8 puppies/)
+  assert.equal((html.match(/data-puppy-id=/g) || []).length, statuses.length)
+  assert.doesNotMatch(html, /class="tileImg|data-puppy-id="(?:hidden|drafts\.|versions\.|current-reserved)/)
+  for (let i = 0; i < statuses.length; i++) assert.match(html, new RegExp(`href="/puppies/archived-${i}"`))
   assert.doesNotMatch(await render(Home), /data-puppy-id=/)
+})
+
+test('past litters with no public puppy profiles explain the empty archive', async () => {
+  dataset = [litter('empty-archive', 'past'), puppy('hidden', 'empty-archive', 'gone-home', {isVisible: false})]
+  const html = await render(Available)
+  assert.match(html, /0 puppies/)
+  assert.match(html, /No individual puppy profiles have been added for this litter yet/)
+  assert.doesNotMatch(html, /class="tileImg|data-puppy-id=/)
 })
 
 test('expected litter appears before birth with image/summary fallbacks, parents, and availability', async () => {
@@ -352,84 +370,7 @@ test('public routes render and only Contact offers waitlist and GoodDog actions'
     waitlistUrl: 'https://tally.so/embed/waitlist-fixture',
     goodDogUrl: 'https://www.gooddog.com/breeders/fixture',
   }]
-  for (const path of ['about', 'the-breed', 'puppy-resources', 'pricing', 'available-puppies', 'upcoming-litters', 'contact', 'privacy-policy', 'terms-and-conditions', 'puppy-inquiry', 'payment-success']) {
-    const {default: Page} = await import(`../app/${path}/page.tsx`)
-    const html = await render(Page, path === 'puppy-inquiry' ? {searchParams: Promise.resolve({puppy: 'available', litter: 'current', puppyPageUrl: 'https://www.fluffytailshihtzu.com/puppies/available'})} : {})
-    assert.match(html, /<main/)
-    if (path === 'contact') {
-      assert.match(html, /\/puppy-inquiry\?interest=waitlist/)
-      assert.doesNotMatch(html, /<iframe|tally.so/)
-      assert.match(html, /https:\/\/my.gooddog.com\/fluffytail-shih-tzu-alabama/)
-    } else {
-      assert.doesNotMatch(html, /href="https:\/\/www.gooddog.com|src="https:\/\/tally.so\/embed\/waitlist-fixture/)
-    }
-    if (path === 'puppy-inquiry') {
-      assert.match(html, /aria-label="Puppy inquiry"/)
-      assert.match(html, /Litter: current/)
-      assert.match(html, /name="email"/)
-      assert.doesNotMatch(html, /<iframe|tally.so/)
-    }
-  }
-})
-
-test('editorial pages preserve the breed photo and Poppy resources portrait with empty inventory', async () => {
-  const {default: Breed} = await import('../app/the-breed/page.tsx')
-  const {default: Resources} = await import('../app/puppy-resources/page.tsx')
-  dataset = [
-    {_id: 'adult-image', _type: 'sanity.imageAsset', url: '/original-adult.jpg'},
-    {_id: 'puppy-image', _type: 'sanity.imageAsset', url: '/original-puppy.jpg'},
-    litter('current-photo', 'current', {groupPhoto: {asset: {_ref: 'adult-image'}}}),
-    puppy('featured', 'current-photo', 'available', {mainImage: {asset: {_ref: 'puppy-image'}}}),
-  ]
-  for (const Page of [Breed]) {
-    const html = await render(Page)
-    assert.match(html, /class="content-photo"/)
-    assert.match(html, /src="\/original-adult.jpg"/)
-  }
-  assert.match(await render(Resources), /src="\/puppies\/poppy-getting-ready-2026-12.webp"/)
-  dataset = []
-  for (const Page of [Breed, Resources]) {
-    const html = await render(Page)
-    assert.match(html, /class="wrap content-page"/)
-    assert.doesNotMatch(html, /src="undefined"/)
-    if (Page === Resources) {
-      assert.match(html, /src="\/puppies\/poppy-getting-ready-2026-12.webp"/)
-      assert.match(html, /alt="Poppy being gently held, getting ready for home"/)
-    } else {
-      assert.doesNotMatch(html, /class="content-photo"/)
-    }
-    assert.match(html, /href="\/(?:available-puppies|contact)"/)
-  }
-})
-
-test('pricing overview retains Sanity ranges, puppy overrides and invalid-price fallback', async () => {
-  const {default: Pricing} = await import('../app/pricing/page.tsx')
-  dataset = [
-    litter('current', 'current', {price: 1600, deposit: 400}),
-    litter('expected', 'planned', {price: 1800, deposit: 500}),
-    litter('past', 'past', {price: 9000, deposit: 300}),
-    puppy('override', 'current', 'available', {overridePrice: 2100.25}),
-  ]
-  const html = await render(Pricing)
-  assert.match(html, /\$1,600\.00 to \$2,100\.25/)
-  assert.doesNotMatch(html, /\$9,000/)
-  assert.match(html, /\$400\.00 to \$500\.00/)
-  assert.match(html, /Your deposit counts toward your puppy’s total price/)
-  assert.doesNotMatch(html, /\$300/)
-  assert.match(html, /<ol class="pricing-steps">/)
-  dataset = [litter('invalid', 'current', {price: 0, deposit: 400})]
-  const invalid = await render(Pricing)
-  assert.match(invalid, /Please contact FluffyTail to confirm pricing/)
-  assert.doesNotMatch(invalid, /\$0|\$400/)
-  assert.match(invalid, /Please contact FluffyTail to confirm the deposit/)
-})
-
-test('pricing shows the configured litter deposit beside its price without hardcoded amounts', async () => {
-  const {default: Pricing} = await import('../app/pricing/page.tsx')
-  dataset = [litter('current', 'current', {price: 1600, deposit: 400})]
-  const html = await render(Pricing)
-  assert.match(html, /Your puppy’s price[\s\S]*\$1,600\.00[\s\S]*<h2>Your deposit<\/h2>[\s\S]*\$400\.00/)
-  assert.equal((html.match(/<li><h3>/g) || []).length, 3)
+  for (const path of ['about', 'the-breed', 'puppy-resources', '…1042 tokens truncated…]).length, 3)
   dataset = [litter('updated', 'current', {price: 1850.5, deposit: 450.25})]
   const updated = await render(Pricing)
   assert.match(updated, /\$1,850\.50/)
