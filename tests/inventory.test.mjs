@@ -372,7 +372,7 @@ test('public routes render and only Contact offers waitlist and GoodDog actions'
   }
 })
 
-test('remaining editorial pages reuse published Sanity photography and handle empty inventory', async () => {
+test('editorial pages preserve the breed photo and Poppy resources portrait with empty inventory', async () => {
   const {default: Breed} = await import('../app/the-breed/page.tsx')
   const {default: Resources} = await import('../app/puppy-resources/page.tsx')
   dataset = [
@@ -386,12 +386,18 @@ test('remaining editorial pages reuse published Sanity photography and handle em
     assert.match(html, /class="content-photo"/)
     assert.match(html, /src="\/original-adult.jpg"/)
   }
-  assert.match(await render(Resources), /src="\/original-puppy.jpg"/)
+  assert.match(await render(Resources), /src="\/puppies\/poppy-getting-ready-2026-12.webp"/)
   dataset = []
   for (const Page of [Breed, Resources]) {
     const html = await render(Page)
     assert.match(html, /class="wrap content-page"/)
-    assert.doesNotMatch(html, /class="content-photo"|src="undefined"/)
+    assert.doesNotMatch(html, /src="undefined"/)
+    if (Page === Resources) {
+      assert.match(html, /src="\/puppies\/poppy-getting-ready-2026-12.webp"/)
+      assert.match(html, /alt="Poppy being gently held, getting ready for home"/)
+    } else {
+      assert.doesNotMatch(html, /class="content-photo"/)
+    }
     assert.match(html, /href="\/(?:available-puppies|contact)"/)
   }
 })
