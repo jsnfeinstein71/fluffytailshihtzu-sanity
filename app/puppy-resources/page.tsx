@@ -2,8 +2,6 @@ import '../home.css'
 import '../content.css'
 import Link from 'next/link'
 import {pageDescriptions} from '@/lib/public-copy'
-import {getInventory} from '@/sanity/lib/inventory'
-import {getLittersByStatus, getPuppiesForLitter} from '@/lib/inventory'
 export const revalidate = 3600
 import {publicPageMetadata} from '@/lib/seo'
 export const metadata = publicPageMetadata({
@@ -12,12 +10,6 @@ export const metadata = publicPageMetadata({
   path: '/puppy-resources',
 })
 export default async function PuppyResourcesPage() {
-  const {litters, puppies} = await getInventory()
-  const current = getLittersByStatus(litters, 'current')[0]
-  const members = current ? getPuppiesForLitter(puppies, current._id) : []
-  const featured =
-    members.find((p) => p.status === 'available' && p.photoUrl) ||
-    members.find((p) => p.photoUrl)
   return (
     <main className="wrap content-page">
       <header className="content-intro">
@@ -29,17 +21,17 @@ export default async function PuppyResourcesPage() {
           }
         </p>
       </header>
-      <div className={`grid${featured?.photoUrl ? ' content-has-photo' : ''}`}>
-        {featured?.photoUrl ? (
+      <div className="grid content-has-photo">
           <figure className="content-photo">
             <img
-              src={featured.photoUrl}
-              alt={featured.name || 'A FluffyTail puppy'}
+              src="/puppies/poppy-getting-ready-2026-12.webp"
+              alt="Poppy being gently held, getting ready for home"
+              width={1254}
+              height={1254}
               loading="eager"
               decoding="async"
             />
           </figure>
-        ) : null}
         <div className="card content-copy">
           <div className="pad">
             <div className="section">
