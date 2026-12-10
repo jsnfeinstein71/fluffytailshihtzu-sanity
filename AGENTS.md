@@ -24,6 +24,8 @@ FluffyTail Shih Tzu is a production Next.js and Sanity site for a small breeder.
 
 ## Current Priority
 
+- December 10 past-puppy archive repair: the owner reported that past litters hide their puppies. The available-only display rule applies to current sales listings, not the Past litters archive. Show all published, visible puppies within each past litter with their existing status/photo/detail link; continue excluding hidden and unpublished records. Preserve current availability filtering, CMS records and inquiry/payment behavior.
+
 - November 14 family management: owner authorizes focused Production archive/restore and controlled deletion in the existing staff workspace. Preserve drafts and all commitments; genuine new scoped inbound messages restore archives, while imports/duplicates/status callbacks do not. Payments, agreements, reservation history, sent/uncertain messages and ambiguous/shared records block deletion even for tests. Mutation checks use new disposable local fictional families only; preserve all real families and completed test histories. No customer sends/payments or unrelated pending releases. See docs/fluffytail-family-management.md.
 
 - November 14 available-only listing release: owner authorized a focused Production display correction from latest main. Public puppy cards on the homepage, Available Puppies and litter listings show only actual `available` status. Preserve full inventory/direct queries, every record/status/photo/payment/reservation, direct puppy URLs, litter announcements and upcoming position indicators. Reuse the existing future-litter invitation when none are available. Do not merge other pending work.

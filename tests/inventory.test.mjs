@@ -86,7 +86,10 @@ test('past litters retain photos, metadata and original puppy relationships in c
   assert.match(html, /<details class="available-past-litter"[^>]*data-past-litter-id="archive"/)
   assert.doesNotMatch(html, /<details[^>]*\bopen(?:=|\s|>)/)
   for (const text of ['/original-archive.jpg', 'Historical summary', '$1,500', '$300', 'Past litters']) assert.ok(html.includes(text), text)
-  for (const id of ['past-reserved', 'past-home']) assert.doesNotMatch(html, new RegExp(`data-puppy-id="${id}"`))
+  for (const id of ['past-reserved', 'past-home']) {
+    assert.match(html, new RegExp(`data-puppy-id="${id}"`))
+    assert.match(html, new RegExp(`href="/puppies/${id}"`))
+  }
   assert.doesNotMatch(html, /available-count/)
 })
 
@@ -108,7 +111,7 @@ test('browsing handles empty litters and invalid pricing without invented dates 
   assert.match(empty, /href="\/upcoming-litters"/)
 })
 
-test('all statuses remain in inventory and direct pages, but only Available is listed', async () => {
+test('all statuses remain in inventory and direct pages, but only Available is listed for current litters', async () => {
   for (const status of ['available', 'hold', 'reserved', 'sold', 'holdback', 'gone-home', 'unexpected', null]) {
     dataset = [litter('original'), puppy('puppy', 'original', status)]
     for (const Component of [Home, Available]) {
@@ -128,12 +131,27 @@ test('all statuses remain in inventory and direct pages, but only Available is l
   }
 })
 
-test('past litter announcements remain while unavailable puppy cards are hidden', async () => {
-  dataset = [litter('old', 'past'), puppy('reserved', 'old', 'reserved'), puppy('home', 'old', 'gone-home')]
+test('past litters show every public puppy regardless of status, even without a group photo', async () => {
+  const statuses = ['available', 'hold', 'reserved', 'sold', 'holdback', 'gone-home', 'unexpected', null]
+  dataset = [litter('old', 'past'), ...statuses.map((status, i) => puppy(`archived-${i}`, 'old', status)),
+    puppy('hidden', 'old', 'gone-home', {isVisible: false}), puppy('drafts.archived', 'old', 'gone-home'),
+    puppy('versions.release.archived', 'old', 'gone-home'),
+    litter('other', 'current'), puppy('current-reserved', 'other', 'reserved')]
   const html = await render(Available)
   assert.match(html, /data-past-litter-id="old"/)
-  assert.equal((html.match(/data-puppy-id=/g) || []).length, 0)
+  assert.match(html, /8 puppies/)
+  assert.equal((html.match(/data-puppy-id=/g) || []).length, statuses.length)
+  assert.doesNotMatch(html, /class="tileImg|data-puppy-id="(?:hidden|drafts\.|versions\.|current-reserved)/)
+  for (let i = 0; i < statuses.length; i++) assert.match(html, new RegExp(`href="/puppies/archived-${i}"`))
   assert.doesNotMatch(await render(Home), /data-puppy-id=/)
+})
+
+test('past litters with no public puppy profiles explain the empty archive', async () => {
+  dataset = [litter('empty-archive', 'past'), puppy('hidden', 'empty-archive', 'gone-home', {isVisible: false})]
+  const html = await render(Available)
+  assert.match(html, /0 puppies/)
+  assert.match(html, /No individual puppy profiles have been added for this litter yet/)
+  assert.doesNotMatch(html, /class="tileImg|data-puppy-id=/)
 })
 
 test('expected litter appears before birth with image/summary fallbacks, parents, and availability', async () => {
