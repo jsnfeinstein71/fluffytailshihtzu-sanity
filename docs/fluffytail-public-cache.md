@@ -22,3 +22,5 @@ Public family-story reads now use the published perspective and a `public-feedba
 Saved-workspace loading now shares its identical paid-record query within each request instead of repeating it for every family. Family-specific matching is unchanged, and the next request fetches fresh balances. No public/private cross-request cache is introduced for financial data.
 
 The restored interval can increase ISR usage compared with the prior budget configuration. This release does not change billing, enable a paid plan, send messages, charge customers or alter stored records.
+
+Puppy detail routes opt into on-demand static generation with an empty `generateStaticParams` result. The first visit generates the page; subsequent visits can use ISR with the same inventory tag and 60-second fallback. New slugs remain routable without a deploy, and hidden/unpublished puppy queries retain their existing exclusion rules.
