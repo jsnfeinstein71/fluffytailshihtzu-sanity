@@ -23,9 +23,10 @@
 .available-page .available-archive { scroll-margin-top: 100px; }
 .available-page .available-empty-litter { color: var(--brand-muted); }
 .available-page .available-past-litter { border-bottom: 1px solid var(--brand-line); padding: 0 0 2px; }
-.available-page .available-past-litter > summary { list-style-position: inside; padding: 18px 0; color: var(--brand-brown); }
+.available-page .available-past-litter > summary { list-style-position: inside; padding: 12px 0; min-height: 48px; color: var(--brand-brown); cursor: pointer; }
+.available-page .past-puppy-preview { flex: none; width: 72px; height: 72px; object-fit: cover; background: #fbf8f3; border-radius: 6px; }
 .available-page .available-past-summary { display: inline-flex; justify-content: space-between; align-items: center; gap: 14px; width: calc(100% - 24px); vertical-align: middle; padding-left: 6px; }
-.available-page .available-past-summary > span:last-child { color: var(--brand-muted); font-size: 13px; flex-shrink: 0; }
+.available-page .available-past-summary > span:last-child { margin-left: auto; color: var(--brand-muted); font-size: 13px; flex-shrink: 0; }
 .available-page .available-past-overview { max-width: 340px; margin-top: 10px; }
 .available-page .available-past-litter > .puppyGrid { margin-bottom: 28px; }
 @media (max-width: 900px) {
@@ -46,5 +47,6 @@
   .available-page .available-litter-pricing dl { gap: 32px; }
   .available-page .available-litter-pricing dd { font-size: 20px; }
   .available-page .available-litter-pricing p { margin-top: 5px; }
-  .available-page .available-past-summary { align-items: flex-start; }
+  .available-page .available-past-summary { gap: 10px; }
+  .available-page .past-puppy-preview { width: 56px; height: 56px; }
 }

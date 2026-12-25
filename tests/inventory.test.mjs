@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {parse, evaluate} from 'groq-js'
+import {imageSources} from './image-source-helpers.mjs'
 
 const rules = await import('../lib/inventory.ts')
 const queries = await import('../sanity/lib/inventory-queries.ts')
@@ -74,6 +75,38 @@ test('browsing keeps current litter announcements and prices while listing only 
     assert.ok(section.includes(['$2,000', '$2,100', '$2,200'][index]))
   }
   assert.doesNotMatch(html, /data-puppy-id="future-available"/)
+})
+
+test('homepage leads with past puppies between litters and current puppies when available', async () => {
+  const hero = async () => (await render(Home)).split('class="hero-actions')[1].split('</section>')[0]
+  dataset = [litter('old', 'past'), puppy('previous', 'old', 'sold')]
+  const archiveButton = /<a class="brand-button" href="\/available-puppies#past-litters">See past puppies/
+  const between = await hero()
+  assert.match(between, archiveButton)
+  assert.ok(between.indexOf('See past puppies') < between.indexOf('Ask about future puppies'))
+  assert.match(between, /href="\/puppy-inquiry\?interest=waitlist"/)
+  assert.doesNotMatch(between, /Meet our puppies/)
+  dataset.push(litter('new'), puppy('available-now', 'new'))
+  const current = await hero()
+  assert.match(current, archiveButton)
+  assert.match(current, /Meet our puppies.*See past puppies/)
+  dataset = []
+  const empty = await hero()
+  assert.doesNotMatch(empty, /#past-litters/)
+  assert.match(empty, /See upcoming litters/)
+})
+
+test('archive rows preview the first public puppy photo, excluding hidden profiles and drafts', async () => {
+  const photo = {mainImage: {asset: {_ref: 'picture'}}}
+  dataset = [litter('previous', 'past'), litter('empty', 'past'),
+    {_id: 'picture', _type: 'sanity.imageAsset', url: '/puppy.jpg'},
+    puppy('a', 'previous', 'sold'), puppy('b', 'previous', 'sold', photo),
+    puppy('c', 'empty', 'sold', {...photo, isVisible: false}), puppy('drafts.d', 'empty', 'sold', photo)]
+  const html = await render(Available)
+  assert.equal((html.match(/class="past-puppy-preview"/g) || []).length, 1)
+  const summary = html.split('data-past-litter-id="previous"')[1].split('</summary>')[0]
+  assert.deepEqual(imageSources(summary), ['/puppy.jpg'])
+  assert.match(summary, /alt=""/)
 })
 
 test('past litters retain photos, metadata and original puppy relationships in closed native disclosures', async () => {

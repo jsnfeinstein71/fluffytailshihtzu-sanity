@@ -57,7 +57,7 @@ export default async function HomePage() {
 
   return <main>
     <StructuredData data={organizationJsonLd} />
-    <HomeHero imageUrl={heroImageUrl} preview={designPreview} planningAhead={!availableCount} />
+    <HomeHero imageUrl={heroImageUrl} preview={designPreview} planningAhead={!availableCount} hasArchive={hasArchive} />
 
     <section className="brand-container home-intro">
       <div><p className="eyebrow">Shih Tzu puppies in Mobile, Alabama</p><h2>{introHeadline}</h2></div>
@@ -86,7 +86,7 @@ export default async function HomePage() {
         )}
       </div>
       {activeLitters.map(litter => <LitterSection key={litter._id} litter={litter} puppies={puppies} />)}
-      {hasArchive ? <Link className="text-link" href="/available-puppies#past-litters">Explore past litters <span aria-hidden="true">&rarr;</span></Link> : null}
+      {hasArchive ? <Link className="text-link" href="/available-puppies#past-litters">See photos of our past puppies <span aria-hidden="true">&rarr;</span></Link> : null}
     </section>
 
     <section id="owner-stories" className="brand-container home-family-stories" aria-labelledby="family-stories-title">
