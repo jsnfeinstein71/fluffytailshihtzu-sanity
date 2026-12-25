@@ -118,6 +118,10 @@
 .home-hero-proposal .hero-tagline { max-width: 290px; }
 .home-hero-proposal .hero-actions { max-width: 290px; flex-direction: column; align-items: flex-start; gap: 18px; }
 .home-hero-proposal .brand-button { background: var(--brand-champagne); border-color: var(--brand-champagne); color: var(--brand-brown); }
+.home-hero-proposal .hero-puppy-actions { gap: 12px; }
+.home-hero-proposal .hero-puppy-actions .brand-button { width: 246px; }
+.home-hero-proposal .hero-puppy-actions .brand-button + .brand-button { background: #fff; border-color: var(--brand-champagne); color: var(--brand-brown); }
+.home-hero-proposal .hero-puppy-actions .brand-button:hover { background: var(--brand-brown); border-color: var(--brand-brown); color: #fff; }
 @media (min-width: 1101px) and (min-aspect-ratio: 12 / 5) {
   .home-hero-proposal > img { object-fit: contain; }
 }
@@ -130,6 +134,7 @@
   .home-hero-proposal .hero-tagline { max-width: none; margin: 8px 0 20px; font-size: 17px; text-shadow: none; }
   .home-hero-proposal .hero-actions { margin: 0; max-width: none; flex-direction: row; justify-content: center; align-items: center; gap: 20px; }
   .home-hero-proposal .hero-secondary { color: var(--brand-brown); }
+  .home-hero-proposal .hero-actions.hero-puppy-actions { gap: 12px; }
 }
 @media (max-width: 600px) {
   .home-hero.home-hero-proposal > img { aspect-ratio: 9 / 10; max-height: 480px; }

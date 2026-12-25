@@ -10,6 +10,8 @@ import {canInquireAboutPuppy, formatDate, getPublicLitterGroups, getPuppiesForLi
 import LitterTile from '../components/LitterTile'
 import PuppyCard from '../components/PuppyCard'
 import PriceDetails from '../components/PriceDetails'
+import PublicImage from '../components/PublicImage'
+import {getPuppyProfilePortrait} from '@/lib/puppy-portraits'
 
 import {publicPageMetadata} from '@/lib/seo'
 export const metadata = publicPageMetadata({title: 'Available Puppies', description:pageDescriptions.available, path: '/available-puppies'})
@@ -67,11 +69,17 @@ export default async function AvailablePuppiesPage() {
         </section>
       })}
       {pastLitters.length ? <section id="past-litters" className="available-archive" aria-labelledby="past-litters-title">
-        <h2 id="past-litters-title">Past litters</h2><p>Choose a litter to see its puppies. Prices and details are from the time of that litter.</p>
+        <h2 id="past-litters-title">Past litters</h2><p>Choose a litter to see each puppy’s photos and details. Prices are from the time of that litter.</p>
         {pastLitters.map(litter => {
           const members = getPuppiesForLitter(puppies, litter._id)
+          const cover = members.find(puppy => puppy.photoUrl)
+          const photo = cover && (getPuppyProfilePortrait(cover) || cover.photoUrl)
           return <details className="available-past-litter" key={litter._id} data-past-litter-id={litter._id}>
-            <summary><span className="available-past-summary"><span>{litter.title || 'Past litter'}</span><span>{members.length} {members.length === 1 ? 'puppy' : 'puppies'}</span></span></summary>
+            <summary><span className="available-past-summary">
+              {photo ? <PublicImage className="past-puppy-preview" src={photo} sizes="72px" width={72} height={72} alt="" /> : null}
+              <span>{litter.title || 'Past litter'}</span>
+              <span>{members.length} {members.length === 1 ? 'puppy' : 'puppies'}</span>
+            </span></summary>
             <div className="available-past-overview"><LitterTile litter={litter} photoSizes="(max-width: 380px) calc(100vw - 42px), 338px" /></div>
             {members.length ? <div className="puppyGrid">{members.map(puppy => <PuppyCard key={puppy._id} puppy={puppy} />)}</div> : <p>No individual puppy profiles have been added for this litter yet.</p>}
           </details>
