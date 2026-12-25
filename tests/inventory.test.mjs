@@ -478,11 +478,14 @@ test('homepage communicates actual availability for one sex and pluralizes litte
   const one = await render(Home)
   assert.match(one, /1 available puppy/)
   assert.match(one, /1 girl • 1 boy/)
-  assert.doesNotMatch(one, /Waitlist open|1 girls|1 boys/)
+  assert.doesNotMatch(one, /Waitlist open|1 girls|1 boys|Ask about future puppies/)
   dataset.push(puppy('second-girl', 'current'))
   assert.match(await render(Home), /2 available puppies/)
   dataset.filter(doc => doc._type === 'puppy').forEach(doc => {doc.status = 'reserved'})
-  assert.match(await render(Home), /Ask about future puppies/)
+  const futureInquiry = /<a\b[^>]*href="\/puppy-inquiry\?interest=waitlist"[^>]*>Ask about future puppies/
+  assert.match(await render(Home), futureInquiry)
+  dataset = []
+  assert.match(await render(Home), futureInquiry)
 })
 
 test('puppy detail omits a duplicate color note but retains distinct public notes and stored values', async () => {
@@ -492,4 +495,32 @@ test('puppy detail omits a duplicate color note but retains distinct public note
   assert.equal(dataset[1].notes, ' cream and white ')
   dataset[1].notes = 'Ask Jeanne about this puppy.'
   assert.match(await renderDetail(), /class="puppy-detail-notes">Ask Jeanne about this puppy\./)
+})
+
+test('families can ask directly between litters and return to browsing as soon as a puppy is available', async () => {
+  const {default: Pricing} = await import('../app/pricing/page.tsx')
+  const {default: Inquiry} = await import('../app/puppy-inquiry/page.tsx')
+  const current = puppy('little-one', 'now', 'reserved')
+  dataset = [litter('now'), current, litter('previous', 'past'), puppy('earlier', 'previous')]
+  const home = await render(Home)
+  const listings = await render(Available)
+  const href = home.match(/<a\b[^>]*href="([^"]+)"[^>]*>Ask about future puppies/)?.[1]
+  assert.equal(href, '/puppy-inquiry?interest=waitlist')
+  const params = Object.fromEntries(new URL(href, 'https://example.test').searchParams)
+  const form = await render(Inquiry, {searchParams: Promise.resolve(params)})
+  assert.match(form, /Let’s talk about a future puppy/)
+  assert.match(form, /Hi Jeanne, I’m interested in a future puppy/)
+  for (const html of [listings, await render(Pricing), await render(Upcoming)]) {
+    assert.ok(html.includes('href="' + href + '"'))
+  }
+  assert.match(home, /href="\/available-puppies#past-litters"/)
+  assert.match(listings, /id="past-litters"/)
+  assert.doesNotMatch(home, /Take a look at the little ones below|Meet the puppies who are currently available|data-litter-id="now"/)
+  assert.doesNotMatch(listings, /Estimated ready date|confirm pickup timing|Take a closer look/)
+  assert.ok(listings.indexOf('Ask about future puppies') < listings.indexOf('data-litter-id="now"'))
+  current.status = 'available'
+  assert.match(await render(Home), /Meet our puppies/)
+  assert.match(await render(Available), /Estimated ready date/)
+  assert.match(await render(Pricing), /Meet our puppies/)
+  assert.doesNotMatch(await render(Upcoming), /No puppies from these litters/)
 })

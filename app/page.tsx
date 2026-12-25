@@ -4,6 +4,7 @@ import './home.css'
 import {homepageHeadline,homepageIntro,pageDescriptions} from '@/lib/public-copy'
 import {editorialSettings} from '@/sanity/lib/editorial-review'
 import Link from 'next/link'
+import FuturePuppyLink from './components/FuturePuppyLink'
 import {client} from '@/sanity/lib/client'
 import {getInventory} from '@/sanity/lib/inventory'
 import {canInquireAboutPuppy, getLittersByStatus} from '@/lib/inventory'
@@ -47,18 +48,25 @@ export default async function HomePage() {
   const activeLitters = getLittersByStatus(litters, 'current')
   const heroImageUrl = siteSettings?.heroImageUrl || activeLitters[0]?.groupPhotoUrl
   const availableCount = puppies.filter(canInquireAboutPuppy).length
+  const hasArchive = getLittersByStatus(litters, 'past').length > 0
+  const intro = siteSettings?.homepageIntro || homepageIntro
+  const usePlanningIntro = !availableCount && intro.trim() === homepageIntro
   const designPreview = process.env.NODE_ENV === 'development' || process.env.VERCEL_ENV === 'preview'
   const introHeadline = siteSettings?.homepageHeadline || homepageHeadline
   const featuredStories = stories.filter(story => story.featured).slice(0, 3)
 
   return <main>
     <StructuredData data={organizationJsonLd} />
-    <HomeHero imageUrl={heroImageUrl} preview={designPreview} />
+    <HomeHero imageUrl={heroImageUrl} preview={designPreview} planningAhead={!availableCount} />
 
     <section className="brand-container home-intro">
       <div><p className="eyebrow">Shih Tzu puppies in Mobile, Alabama</p><h2>{introHeadline}</h2></div>
       <div>
-        {(siteSettings?.homepageIntro || homepageIntro).split(/\n\s*\n/).map((paragraph,index)=><p key={index}>{paragraph}</p>)}
+        {intro.split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{
+          usePlanningIntro && index === 1
+            ? 'If you’re thinking about bringing home a Shih Tzu, I’d love to hear about your family and when you’re hoping to welcome a puppy.'
+            : paragraph
+        }</p>)}
         {siteSettings?.serviceArea ? <p>{siteSettings.serviceArea}</p> : null}
         <Link className="text-link" href="/pricing">How choosing a puppy works <span aria-hidden="true">&rarr;</span></Link>
       </div>
@@ -66,10 +74,19 @@ export default async function HomePage() {
 
     <section className="brand-container home-puppies" aria-labelledby="puppies-title">
       <div className="section-heading">
-        <div><p className="eyebrow">Meet the little ones</p><h2 id="puppies-title">Current litters</h2><p>Meet the puppies who are currently available.</p></div>
-        <span className="pill"><span className="dot" />{availableCount ? `${availableCount} available ${availableCount === 1 ? 'puppy' : 'puppies'}` : 'Ask about future puppies'}</span>
+        <div>
+          <p className="eyebrow">{availableCount ? 'Meet the little ones' : 'Planning ahead'}</p>
+          <h2 id="puppies-title">{availableCount ? 'Current litters' : 'Looking for the next litter?'}</h2>
+          <p>{availableCount ? 'Meet the puppies who are currently available.' : 'No puppies are currently available. You’re welcome to ask me about future litters.'}</p>
+        </div>
+        {availableCount > 0 ? (
+          <span className="pill"><span className="dot" />{availableCount} available {availableCount === 1 ? 'puppy' : 'puppies'}</span>
+        ) : (
+          <FuturePuppyLink />
+        )}
       </div>
-      {activeLitters.length ? activeLitters.map(litter => <LitterSection key={litter._id} litter={litter} puppies={puppies} />) : <div className="litter-section"><h3>Looking for the next litter?</h3><p>No current litter is listed here. See what’s coming up, or tell me when you hope to bring a puppy home.</p><Link className="text-link" href="/upcoming-litters">See upcoming litters <span aria-hidden="true">&rarr;</span></Link></div>}
+      {activeLitters.map(litter => <LitterSection key={litter._id} litter={litter} puppies={puppies} />)}
+      {hasArchive ? <Link className="text-link" href="/available-puppies#past-litters">Explore past litters <span aria-hidden="true">&rarr;</span></Link> : null}
     </section>
 
     <section id="owner-stories" className="brand-container home-family-stories" aria-labelledby="family-stories-title">
