@@ -7,7 +7,7 @@ import Link from 'next/link'
 import FuturePuppyLink from './components/FuturePuppyLink'
 import {client} from '@/sanity/lib/client'
 import {getInventory} from '@/sanity/lib/inventory'
-import {canInquireAboutPuppy, getLittersByStatus} from '@/lib/inventory'
+import {canInquireAboutPuppy, getLittersByStatus, getPublicLitterGroups} from '@/lib/inventory'
 import LitterSection from './components/LitterSection'
 import HomeHero from './components/HomeHero'
 import StructuredData from './components/StructuredData'
@@ -45,10 +45,10 @@ export default async function HomePage() {
     listPublicStories(),
   ])
   const siteSettings=editorialSettings(publishedSettings)
-  const activeLitters = getLittersByStatus(litters, 'current')
-  const heroImageUrl = siteSettings?.heroImageUrl || activeLitters[0]?.groupPhotoUrl
+  const {activeLitters, pastLitters} = getPublicLitterGroups(litters, puppies)
+  const heroImageUrl = siteSettings?.heroImageUrl || getLittersByStatus(litters, 'current')[0]?.groupPhotoUrl
   const availableCount = puppies.filter(canInquireAboutPuppy).length
-  const hasArchive = getLittersByStatus(litters, 'past').length > 0
+  const hasArchive = pastLitters.length > 0
   const intro = siteSettings?.homepageIntro || homepageIntro
   const usePlanningIntro = !availableCount && intro.trim() === homepageIntro
   const designPreview = process.env.NODE_ENV === 'development' || process.env.VERCEL_ENV === 'preview'

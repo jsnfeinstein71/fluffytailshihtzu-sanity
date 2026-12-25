@@ -6,7 +6,7 @@ import {pageDescriptions} from '@/lib/public-copy'
 import Link from 'next/link'
 import FuturePuppyLink from '../components/FuturePuppyLink'
 import {getInventory} from '@/sanity/lib/inventory'
-import {canInquireAboutPuppy, formatDate, getLittersByStatus, getPuppiesForLitter, getAvailablePuppiesForLitter, getReadyDate} from '@/lib/inventory'
+import {canInquireAboutPuppy, formatDate, getPublicLitterGroups, getPuppiesForLitter, getAvailablePuppiesForLitter, getReadyDate} from '@/lib/inventory'
 import LitterTile from '../components/LitterTile'
 import PuppyCard from '../components/PuppyCard'
 import PriceDetails from '../components/PriceDetails'
@@ -16,8 +16,7 @@ export const metadata = publicPageMetadata({title: 'Available Puppies', descript
 
 export default async function AvailablePuppiesPage() {
   const {litters, puppies} = await getInventory()
-  const activeLitters = getLittersByStatus(litters, 'current')
-  const pastLitters = getLittersByStatus(litters, 'past')
+  const {activeLitters, pastLitters} = getPublicLitterGroups(litters, puppies)
   const availableCount = puppies.filter(canInquireAboutPuppy).length
 
   return (

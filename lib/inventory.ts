@@ -143,6 +143,26 @@ export function getLittersByStatus(litters: Litter[], status: 'current' | 'plann
   return sortLitters(litters.filter((litter) => normalizeLitterStatus(litter.status) === status))
 }
 
+// Public browsing only. A litter can be fully placed before its CMS status changes.
+// Require the full published count so an announcement or partial upload stays current.
+export function getPublicLitterGroups(litters: Litter[], puppies: Puppy[]) {
+  const activeLitters: Litter[] = []
+  const placed: Litter[] = []
+  for (const litter of getLittersByStatus(litters, 'current')) {
+    const count = (litter.girlsCount ?? 0) + (litter.boysCount ?? 0)
+    const members = puppies.filter(puppy => puppy.litterId === litter._id)
+    if (count > 0 && members.length === count && members.every(puppy =>
+      puppy.status === 'reserved' || puppy.status === 'sold' || puppy.status === 'gone-home'
+    )) {
+      placed.push({...litter, status: 'past'})
+    } else {
+      activeLitters.push(litter)
+    }
+  }
+  placed.sort((a, b) => (b.birthDate || '').localeCompare(a.birthDate || ''))
+  return {activeLitters, pastLitters: [...placed, ...getLittersByStatus(litters, 'past')]}
+}
+
 export function getPuppiesForLitter(puppies: Puppy[], litterId: string) {
   return puppies.filter((puppy) => puppy.litterId === litterId).sort((a, b) => {
     const manual = (a.sortOrder ?? Number.POSITIVE_INFINITY) - (b.sortOrder ?? Number.POSITIVE_INFINITY)
