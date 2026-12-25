@@ -146,6 +146,44 @@ test('past litters show every public puppy regardless of status, even without a 
   assert.doesNotMatch(await render(Home), /data-puppy-id=/)
 })
 
+test('fully placed litters move to the public archive together and return if a puppy becomes available', async () => {
+  const profiles = (id, count) => Array.from({length: count}, (_, i) => puppy(id + i, id, 'reserved'))
+  dataset = [
+    litter('early', 'current', {girlsCount: 3, birthDate: '2026-10-17'}), ...profiles('early', 3),
+    litter('late', 'active', {girlsCount: 4, boysCount: 3, birthDate: '2026-10-30'}), ...profiles('late', 7),
+  ]
+  assert.match(await render(Home), /href="\/available-puppies#past-litters"/)
+  assert.doesNotMatch(await render(Upcoming), /Puppies already here/)
+  dataset.push(litter('previous', 'past'))
+  const html = await render(Available)
+  assert.deepEqual([...html.matchAll(/data-past-litter-id="([^"]+)"/g)].map(m => m[1]), ['late', 'early', 'previous'])
+  assert.doesNotMatch(html, /class="available-litter"|Estimated ready date|status-available/)
+  const sections = html.split('data-past-litter-id=')
+  assert.equal((sections[1].match(/href="\/puppies\/late/g) || []).length, 7)
+  assert.equal((sections[2].match(/href="\/puppies\/early/g) || []).length, 3)
+  assert.equal((html.match(/status-reserved/g) || []).length, 10)
+  assert.equal((await getInventory()).litters.find(l => l._id === 'late').status, 'active')
+  dataset.find(doc => doc._id === 'late0').status = 'available'
+  const reopened = await render(Available)
+  assert.doesNotMatch(reopened, /data-past-litter-id="late"|data-puppy-id="late1"/)
+  assert.match(reopened, /data-puppy-id="late0"/)
+  assert.match(reopened, /data-past-litter-id="early"/)
+  assert.match(await render(Upcoming), /data-litter-id="late"/)
+})
+
+test('partial, uncounted and temporarily held litters stay outside the automatic archive', () => {
+  const current = litter('now', 'current', {girlsCount: 2})
+  const first = {litterId: 'now', status: 'sold'}
+  for (const status of ['hold', 'holdback', null, 'unknown', 'available']) {
+    assert.deepEqual(rules.getPublicLitterGroups([current], [first, {litterId: 'now', status}]).pastLitters, [])
+  }
+  for (const members of [[], [first]]) assert.deepEqual(rules.getPublicLitterGroups([current], members).pastLitters, [])
+  assert.deepEqual(rules.getPublicLitterGroups([litter('now')], [first]).pastLitters, [])
+  const result = rules.getPublicLitterGroups([current], [first, {litterId: 'now', status: 'gone-home'}])
+  assert.equal(result.pastLitters[0].status, 'past')
+  assert.equal(current.status, 'current')
+})
+
 test('past litters with no public puppy profiles explain the empty archive', async () => {
   dataset = [litter('empty-archive', 'past'), puppy('hidden', 'empty-archive', 'gone-home', {isVisible: false})]
   const html = await render(Available)

@@ -8,7 +8,7 @@ import FuturePuppyLink from '../components/FuturePuppyLink'
 import LitterPlaces from './LitterPlaces'
 import {litterReservationMode,litterReservationsEnabled} from '@/lib/litter-reservations'
 import {getInventory} from '@/sanity/lib/inventory'
-import {canInquireAboutPuppy, formatDate, getLitterDate, getLittersByStatus} from '@/lib/inventory'
+import {canInquireAboutPuppy, formatDate, getLitterDate, getLittersByStatus, getPublicLitterGroups} from '@/lib/inventory'
 import {tryPricing} from '@/lib/pricing'
 import LitterTile from '../components/LitterTile'
 import PriceDetails from '../components/PriceDetails'
@@ -20,7 +20,7 @@ export default async function UpcomingLittersPage() {
   const inventory = await getInventory()
   const hasAvailable = inventory.puppies.some(canInquireAboutPuppy)
   const expectedLitters = getLittersByStatus(inventory.litters, 'planned')
-  const activeLitters = getLittersByStatus(inventory.litters, 'current')
+  const {activeLitters} = getPublicLitterGroups(inventory.litters, inventory.puppies)
 
   return <main className="wrap upcoming-page">
     <header className="upcoming-intro">
