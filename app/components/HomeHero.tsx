@@ -4,9 +4,10 @@ import PublicImage from './PublicImage'
 type HomeHeroProps = {
   imageUrl?: string | null
   preview?: boolean
+  planningAhead?: boolean
 }
 
-export default function HomeHero({imageUrl, preview = false}: HomeHeroProps) {
+export default function HomeHero({imageUrl, preview = false, planningAhead = false}: HomeHeroProps) {
   // Replace only the pre-release CMS photograph; future Sanity selections remain editable.
   const legacyHero = 'https://cdn.sanity.io/images/3glz6dkx/production/bd64e3600d604b26c9be93461487adc79922acb2-3787x2580.jpg'
   const original = preview || !imageUrl || imageUrl === legacyHero
@@ -26,7 +27,9 @@ export default function HomeHero({imageUrl, preview = false}: HomeHeroProps) {
       <h1 id="home-title">FluffyTail<span>Shih Tzu</span></h1>
       <p className="hero-tagline">Tiny Paws, Big Love</p>
       <div className="hero-actions">
-        <Link href="/available-puppies" className="brand-button">Meet our puppies <span aria-hidden="true">&rarr;</span></Link>
+        <Link href={planningAhead ? '/upcoming-litters' : '/available-puppies'} className="brand-button">
+          {planningAhead ? 'See upcoming litters' : 'Meet our puppies'} <span aria-hidden="true">&rarr;</span>
+        </Link>
         <Link className="hero-secondary" href="/about">Meet Jeanne</Link>
       </div>
     </div>

@@ -2,8 +2,9 @@ import '../home.css'
 import '../content.css'
 import {pageDescriptions} from '@/lib/public-copy'
 import Link from 'next/link'
+import FuturePuppyLink from '../components/FuturePuppyLink'
 import {getInventory} from '@/sanity/lib/inventory'
-import {formatCurrency, normalizeLitterStatus} from '@/lib/inventory'
+import {canInquireAboutPuppy, formatCurrency, normalizeLitterStatus} from '@/lib/inventory'
 import {tryPricing} from '@/lib/pricing'
 
 export const revalidate = 60
@@ -17,6 +18,7 @@ export const metadata = publicPageMetadata({
 
 export default async function PricingPage() {
   const {litters, puppies} = await getInventory()
+  const hasAvailable = puppies.some(canInquireAboutPuppy)
   const offered = litters.filter((litter) =>
     ['current', 'planned'].includes(normalizeLitterStatus(litter.status) || ''),
   )
@@ -173,9 +175,9 @@ export default async function PricingPage() {
           }
         </p>
         <div className="ctaRow">
-          <Link className="brand-button" href="/available-puppies">
+          {hasAvailable ? <Link className="brand-button" href="/available-puppies">
             Meet our puppies
-          </Link>
+          </Link> : <FuturePuppyLink />}
           <Link className="text-link" href="/contact">
             Ask Jeanne a question
           </Link>

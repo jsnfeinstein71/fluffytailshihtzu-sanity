@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import {formatCurrency, formatPuppyAge, formatPuppyStatus, getReadyDate, puppyPath, puppyStatusClass, type Puppy} from '@/lib/inventory'
+import {formatCurrency, formatPuppyAge, formatPuppyStatus, getReadyDate, normalizeLitterStatus, puppyPath, puppyStatusClass, type Puppy} from '@/lib/inventory'
 import {tryPricing} from '@/lib/pricing'
 import {getPuppyProfilePortrait} from '@/lib/puppy-portraits'
 import {puppyCardSizes, puppyCutoutSizes} from '@/lib/responsive-images'
@@ -7,7 +7,7 @@ import PublicImage from './PublicImage'
 
 export default function PuppyCard({puppy, browsing = false}: {puppy: Puppy; browsing?: boolean}) {
   const age = formatPuppyAge(puppy.birthDate)
-  const ready = getReadyDate(puppy.birthDate)
+  const ready = normalizeLitterStatus(puppy.litterStatus) === 'past' ? null : getReadyDate(puppy.birthDate)
   const pricing = tryPricing(puppy)
   const profilePortrait = getPuppyProfilePortrait(puppy)
   const content = <>

@@ -4,10 +4,11 @@ import '../home.css'
 import './upcoming.css'
 import {pageDescriptions} from '@/lib/public-copy'
 import Link from 'next/link'
+import FuturePuppyLink from '../components/FuturePuppyLink'
 import LitterPlaces from './LitterPlaces'
 import {litterReservationMode,litterReservationsEnabled} from '@/lib/litter-reservations'
 import {getInventory} from '@/sanity/lib/inventory'
-import {formatDate, getLitterDate, getLittersByStatus} from '@/lib/inventory'
+import {canInquireAboutPuppy, formatDate, getLitterDate, getLittersByStatus} from '@/lib/inventory'
 import {tryPricing} from '@/lib/pricing'
 import LitterTile from '../components/LitterTile'
 import PriceDetails from '../components/PriceDetails'
@@ -17,6 +18,7 @@ export const metadata = publicPageMetadata({title: 'Upcoming Litters', descripti
 
 export default async function UpcomingLittersPage() {
   const inventory = await getInventory()
+  const hasAvailable = inventory.puppies.some(canInquireAboutPuppy)
   const expectedLitters = getLittersByStatus(inventory.litters, 'planned')
   const activeLitters = getLittersByStatus(inventory.litters, 'current')
 
@@ -73,11 +75,12 @@ export default async function UpcomingLittersPage() {
     {!expectedLitters.length ? <section className="upcoming-empty">
       <h2>Nothing announced just yet.</h2>
       <p>If you’re planning for a future puppy, you can still tell Jeanne what you’re looking for and ask about timing.</p>
-      <Link className="brand-button" href="/puppy-inquiry?interest=waitlist">Ask about future puppies <span aria-hidden="true">&rarr;</span></Link>
+      <FuturePuppyLink />
     </section> : null}
 
     {activeLitters.length ? <section className="upcoming-current" aria-labelledby="current-litters-title">
-      <div className="upcoming-current-heading"><h2 id="current-litters-title">Puppies already here</h2><Link className="text-link" href="/available-puppies">Meet our puppies <span aria-hidden="true">&rarr;</span></Link></div>
+      <div className="upcoming-current-heading"><h2 id="current-litters-title">Puppies already here</h2><Link className="text-link" href="/available-puppies">{hasAvailable ? 'Meet our puppies' : 'View litter details'} <span aria-hidden="true">&rarr;</span></Link></div>
+      {!hasAvailable ? <p>No puppies from these litters are currently available.</p> : null}
       <div className="upcoming-current-grid">{activeLitters.map(litter => <LitterTile key={litter._id} litter={litter} />)}</div>
     </section> : null}
   </main>

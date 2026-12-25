@@ -1,10 +1,11 @@
 import PuppyCard from './PuppyCard'
-import Link from 'next/link'
 import {tryPricing} from '@/lib/pricing'
 import {formatCurrency, formatDate, getAvailablePuppiesForLitter, type Litter, type Puppy} from '@/lib/inventory'
 
 export default function LitterSection({litter, puppies}: {litter: Litter; puppies: Puppy[]}) {
   const members = getAvailablePuppiesForLitter(puppies, litter._id)
+  // Keep new litter announcements visible before individual profiles are posted.
+  if (!members.length && puppies.some(puppy => puppy.litterId === litter._id)) return null
   const pricing = tryPricing({litterPrice: litter.price, litterDeposit: litter.deposit})
   const born = formatDate(litter.birthDate)
   return (
@@ -18,13 +19,14 @@ export default function LitterSection({litter, puppies}: {litter: Litter; puppie
         </p>
         {pricing ? <p className="litter-price">
           Litter price: {formatCurrency(pricing.totalCents / 100)}
-          {'. A ' + formatCurrency(pricing.depositCents / 100) + ' deposit counts toward the total. See each puppy for its exact price.'}
+          {'. A ' + formatCurrency(pricing.depositCents / 100) + ' deposit counts toward the total.'}
+          {members.length ? ' See each puppy for its exact price.' : null}
         </p> : null}
         {litter.summary ? <p className="lead" style={{marginTop: '10px', marginBottom: 0}}>{litter.summary}</p> : null}
       </div>
-      <div className="puppyGrid">
-        {members.length ? members.map((puppy) => <PuppyCard key={puppy._id} puppy={puppy} />) : <div className="puppyMetaLine" style={{padding: '12px'}}><p>No puppies from this litter are currently available.</p><Link className="text-link" href="/upcoming-litters">See upcoming litters <span aria-hidden="true">&rarr;</span></Link></div>}
-      </div>
+      {members.length ? <div className="puppyGrid">
+        {members.map(puppy => <PuppyCard key={puppy._id} puppy={puppy} />)}
+      </div> : <p>No puppies from this litter are currently available.</p>}
     </section>
   )
 }
